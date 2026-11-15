@@ -1,0 +1,128 @@
+package pro.kawoll.vpn;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import org.amnezia.awg.crypto.KeyPair;
+
+import java.nio.ByteBuffer;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+final class ProfileStore {
+    private static final String PREFERENCES = "profile";
+    private static final String KEYSTORE = "AndroidKeyStore";
+    private static final String KEY_ALIAS = "profile-encryption";
+
+    private final SharedPreferences preferences;
+
+    ProfileStore(Context context) {
+        preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    String getPublicKey() {
+        if (!preferences.contains("private_key")) {
+            KeyPair keyPair = new KeyPair();
+            putEncrypted("private_key", keyPair.getPrivateKey().toBase64());
+            preferences.edit().putString("public_key", keyPair.getPublicKey().toBase64()).apply();
+        }
+        return preferences.getString("public_key", "");
+    }
+
+    String getPrivateKey() {
+        getPublicKey();
+        return getEncrypted("private_key");
+    }
+
+    void saveConfiguration(String address, String serverKey, String headerKey) {
+        putEncrypted("address", address);
+        putEncrypted("server_key", serverKey);
+        putEncrypted("header_key", headerKey);
+    }
+
+    boolean isConfigured() {
+        return preferences.contains("address")
+                && preferences.contains("server_key")
+                && preferences.contains("header_key");
+    }
+
+    String getAddress() {
+        return getEncrypted("address");
+    }
+
+    String getServerKey() {
+        return getEncrypted("server_key");
+    }
+
+    String getHeaderKey() {
+        return getEncrypted("header_key");
+    }
+
+    int getSplitMode() {
+        return preferences.getInt("split_mode", 0);
+    }
+
+    void setSplitMode(int mode) {
+        preferences.edit().putInt("split_mode", mode).apply();
+    }
+
+    java.util.Set<String> getSelectedApps() {
+        return new java.util.HashSet<>(preferences.getStringSet("selected_apps", java.util.Collections.emptySet()));
+    }
+
+    void setSelectedApps(java.util.Set<String> packages) {
+        packages.remove("pro.kawoll.vpn");
+        preferences.edit().putStringSet("selected_apps", new java.util.HashSet<>(packages)).apply();
+    }
+
+    private void putEncrypted(String name, String value) {
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey());
+            byte[] encrypted = cipher.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            ByteBuffer combined = ByteBuffer.allocate(cipher.getIV().length + encrypted.length);
+            combined.put(cipher.getIV()).put(encrypted);
+            preferences.edit().putString(name, Base64.encodeToString(combined.array(), Base64.NO_WRAP)).apply();
+        } catch (Exception error) {
+            throw new IllegalStateException("Не удалось защитить профиль", error);
+        }
+    }
+
+    private String getEncrypted(String name) {
+        try {
+            ByteBuffer combined = ByteBuffer.wrap(Base64.decode(preferences.getString(name, ""), Base64.NO_WRAP));
+            byte[] iv = new byte[12];
+            combined.get(iv);
+            byte[] encrypted = new byte[combined.remaining()];
+            combined.get(encrypted);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), new GCMParameterSpec(128, iv));
+            return new String(cipher.doFinal(encrypted), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception error) {
+            throw new IllegalStateException("Не удалось прочитать защищённый профиль", error);
+        }
+    }
+
+    private SecretKey getOrCreateSecretKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            return ((KeyStore.SecretKeyEntry) keyStore.getEntry(KEY_ALIAS, null)).getSecretKey();
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build());
+        return generator.generateKey();
+    }
+}
