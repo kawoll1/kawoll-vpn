@@ -17,8 +17,8 @@ if [[ -z ${PREFIX} ]]; then
         exit 1
     fi
     . /etc/os-release
-    if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 22.04 ]]; then
-        echo "Поддерживается только Ubuntu 22.04." >&2
+    if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 24.04 ]]; then
+        echo "Поддерживается только Ubuntu 24.04." >&2
         exit 1
     fi
 
