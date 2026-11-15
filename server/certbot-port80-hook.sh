@@ -30,9 +30,11 @@ elif [[ $ACTION == post ]]; then
     cd "$cwd"
     nohup "${args[@]}" >/dev/null 2>&1 &
     rm -rf "$STATE_DIR"
-    if systemctl is-active --quiet quic-relay.service; then
-        systemctl restart quic-relay.service
-    fi
+    for service in quic-relay.service tls-relay.service; do
+        if systemctl is-active --quiet "$service"; then
+            systemctl restart "$service"
+        fi
+    done
 else
     echo "Использование: $0 pre|post" >&2
     exit 2
