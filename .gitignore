@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+/server/config/server.env
+/server/state/
+/build/
+/dist/

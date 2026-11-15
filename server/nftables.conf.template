@@ -1,0 +1,17 @@
+table inet protocol_vpn {
+    chain forward {
+        type filter hook forward priority filter;
+        policy drop;
+        ct state established,related accept
+        iifname "@AWG_INTERFACE@" oifname "@AWG_WAN_INTERFACE@" ip saddr @AWG_NETWORK@ accept
+        iifname "@AWG_WAN_INTERFACE@" oifname "@AWG_INTERFACE@" ip daddr @AWG_NETWORK@ accept
+    }
+}
+
+table ip protocol_vpn_nat {
+    chain postrouting {
+        type nat hook postrouting priority srcnat;
+        policy accept;
+        oifname "@AWG_WAN_INTERFACE@" ip saddr @AWG_NETWORK@ masquerade
+    }
+}
