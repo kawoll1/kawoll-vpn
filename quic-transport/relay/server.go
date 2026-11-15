@@ -94,6 +94,7 @@ func (server Server) serveConnection(ctx context.Context, connection *quic.Conn)
 				return
 			}
 			if err := WritePacket(stream, buffer[:size]); err != nil {
+				log.Printf("QUIC response write failed: %v", err)
 				cancel()
 				return
 			}
@@ -108,6 +109,7 @@ func (server Server) serveConnection(ctx context.Context, connection *quic.Conn)
 			return
 		}
 		if _, err := local.Write(packet); err != nil {
+			log.Printf("local AWG write failed: %v", err)
 			return
 		}
 	}
