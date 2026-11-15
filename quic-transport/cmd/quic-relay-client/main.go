@@ -46,6 +46,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer local.Close()
+	go func() {
+		<-ctx.Done()
+		local.Close()
+		client.Close()
+	}()
 	log.Printf("local VPN endpoint: %s", local.LocalAddr())
 	peerChannel := make(chan *net.UDPAddr, 1)
 	go func() {
