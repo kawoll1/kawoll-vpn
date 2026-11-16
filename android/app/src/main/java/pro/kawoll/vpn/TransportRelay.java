@@ -19,7 +19,7 @@ final class TransportRelay {
 
     private Process process;
 
-    void start(Context context, Kind kind, String serverHost, String port) throws Exception {
+    void start(Context context, Kind kind, String serverHost, String port, String path) throws Exception {
         close();
         File executable = new File(context.getApplicationInfo().nativeLibraryDir, kind.binary);
         if (!executable.isFile()) {
@@ -28,6 +28,7 @@ final class TransportRelay {
         process = new ProcessBuilder(executable.getAbsolutePath(),
                 "-server", serverHost + ":" + port,
                 "-server-name", serverHost,
+                "-path", path,
                 "-listen", "127.0.0.1:51820")
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")))

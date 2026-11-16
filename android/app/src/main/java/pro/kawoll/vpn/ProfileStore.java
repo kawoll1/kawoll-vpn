@@ -42,10 +42,11 @@ final class ProfileStore {
     }
 
     void saveConfiguration(String serverHost, String quicPort, String tlsPort,
-                           String address, String serverKey, String headerKey) {
+                           String transportPath, String address, String serverKey, String headerKey) {
         putEncrypted("server_host", serverHost);
         putEncrypted("quic_port", quicPort);
         putEncrypted("tls_port", tlsPort);
+        putEncrypted("transport_path", transportPath);
         putEncrypted("address", address);
         putEncrypted("server_key", serverKey);
         putEncrypted("header_key", headerKey);
@@ -68,6 +69,10 @@ final class ProfileStore {
 
     String getTlsPort() {
         return getEncrypted("tls_port");
+    }
+
+    String getTransportPath() {
+        return getEncrypted("transport_path");
     }
 
     String getAddress() {

@@ -18,6 +18,7 @@ func main() {
 	serverName := flag.String("server-name", "", "TLS server name")
 	listen := flag.String("listen", "127.0.0.1:51820", "local UDP listen address")
 	caFile := flag.String("ca", "", "additional trusted CA certificate")
+	path := flag.String("path", "/", "HTTP/3 stream path")
 	flag.Parse()
 	var rootCAs *x509.CertPool
 	if *caFile != "" {
@@ -32,7 +33,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	client, err := relay.Dial(ctx, *server, *serverName, rootCAs)
+	client, err := relay.Dial(ctx, *server, *serverName, *path, rootCAs)
 	if err != nil {
 		log.Fatal(err)
 	}

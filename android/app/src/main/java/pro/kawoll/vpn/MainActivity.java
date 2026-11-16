@@ -28,6 +28,7 @@ public final class MainActivity extends Activity {
     private EditText serverHost;
     private EditText quicPort;
     private EditText tlsPort;
+    private EditText transportPath;
     private EditText address;
     private EditText serverKey;
     private EditText headerKey;
@@ -94,15 +95,17 @@ public final class MainActivity extends Activity {
         serverHost = addInput(content, "Домен VPN-сервера");
         quicPort = addInput(content, "Порт QUIC");
         tlsPort = addInput(content, "Порт TLS");
+        transportPath = addInput(content, "Секретный HTTP-путь");
         address = addInput(content, "VPN-адрес, например 10.77.0.2/32");
         serverKey = addInput(content, "Публичный ключ сервера AmneziaWG");
         headerKey = addInput(content, "HeaderProtectionKey");
-        quicPort.setText("5443");
-        tlsPort.setText("9443");
+        quicPort.setText("443");
+        tlsPort.setText("443");
         if (store.isConfigured()) {
             serverHost.setText(store.getServerHost());
             quicPort.setText(store.getQuicPort());
             tlsPort.setText(store.getTlsPort());
+            transportPath.setText(store.getTransportPath());
             address.setText(store.getAddress());
             serverKey.setText(store.getServerKey());
             headerKey.setText(store.getHeaderKey());
@@ -148,11 +151,13 @@ public final class MainActivity extends Activity {
         String hostText = serverHost.getText().toString().trim();
         String quicText = quicPort.getText().toString().trim();
         String tlsText = tlsPort.getText().toString().trim();
+        String pathText = transportPath.getText().toString().trim();
         String addressText = address.getText().toString().trim();
         String serverText = serverKey.getText().toString().trim();
         String headerText = headerKey.getText().toString().trim();
-        if (!hostText.matches("[A-Za-z0-9.-]+") || !validPort(quicText) || !validPort(tlsText)) {
-            Toast.makeText(this, "Проверьте домен и порты сервера", Toast.LENGTH_LONG).show();
+        if (!hostText.matches("[A-Za-z0-9.-]+") || !validPort(quicText) || !validPort(tlsText)
+                || !pathText.matches("/[A-Za-z0-9._~/-]+")) {
+            Toast.makeText(this, "Проверьте домен, порты и HTTP-путь", Toast.LENGTH_LONG).show();
             return false;
         }
         if (!addressText.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32")) {
@@ -163,7 +168,7 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Проверьте ключи сервера", Toast.LENGTH_LONG).show();
             return false;
         }
-        store.saveConfiguration(hostText, quicText, tlsText, addressText, serverText, headerText);
+        store.saveConfiguration(hostText, quicText, tlsText, pathText, addressText, serverText, headerText);
         store.setSplitMode(splitMode.getSelectedItemPosition());
         Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show();
         return true;

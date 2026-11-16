@@ -4,47 +4,46 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"fmt"
 	"time"
 
 	"github.com/quic-go/quic-go"
+	"github.com/quic-go/quic-go/http3"
 )
 
 type Client struct {
-	connection *quic.Conn
-	stream     *quic.Stream
+	stream *HTTPStream
 }
 
-func Dial(ctx context.Context, address, serverName string, rootCAs *x509.CertPool) (*Client, error) {
-	connection, err := quic.DialAddr(ctx, address, &tls.Config{
-		ServerName: serverName,
-		RootCAs:    rootCAs,
-		MinVersion: tls.VersionTLS13,
-		NextProtos: []string{ALPN},
-	}, &quic.Config{
-		MaxIdleTimeout:  90 * time.Second,
-		KeepAlivePeriod: 25 * time.Second,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("QUIC dial: %w", err)
+func Dial(ctx context.Context, address, serverName, path string, rootCAs *x509.CertPool) (*Client, error) {
+	if err := validatePath(path); err != nil {
+		return nil, err
 	}
-	stream, err := connection.OpenStreamSync(ctx)
-	if err != nil {
-		connection.CloseWithError(0, "stream failed")
-		return nil, fmt.Errorf("open QUIC stream: %w", err)
+	transport := &http3.Transport{
+		TLSClientConfig: &tls.Config{
+			ServerName: serverName,
+			RootCAs:    rootCAs,
+			MinVersion: tls.VersionTLS13,
+		},
+		QUICConfig: &quic.Config{
+			MaxIdleTimeout:  90 * time.Second,
+			KeepAlivePeriod: 25 * time.Second,
+		},
 	}
-	return &Client{connection: connection, stream: stream}, nil
+	stream, err := OpenHTTPStream(ctx, address, path, transport, transport.Close)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{stream: stream}, nil
 }
 
 func (client *Client) Send(packet []byte) error {
-	return WritePacket(client.stream, packet)
+	return client.stream.Send(packet)
 }
 
 func (client *Client) Receive() ([]byte, error) {
-	return ReadPacket(client.stream)
+	return client.stream.Receive()
 }
 
 func (client *Client) Close() error {
-	client.stream.Close()
-	return client.connection.CloseWithError(0, "client closed")
+	return client.stream.Close()
 }
