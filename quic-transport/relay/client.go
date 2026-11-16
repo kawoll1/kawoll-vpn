@@ -21,7 +21,7 @@ func Dial(ctx context.Context, address, serverName, path string, rootCAs *x509.C
 	transport := &http3.Transport{
 		TLSClientConfig: &tls.Config{
 			ServerName: serverName,
-			RootCAs:    rootCAs,
+			RootCAs:    trustedRootCAs(rootCAs),
 			MinVersion: tls.VersionTLS13,
 		},
 		QUICConfig: &quic.Config{

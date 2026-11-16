@@ -19,7 +19,7 @@ func DialTLS(ctx context.Context, address, serverName, path string, rootCAs *x50
 	transport := &http2.Transport{
 		TLSClientConfig: &tls.Config{
 			ServerName: serverName,
-			RootCAs:    rootCAs,
+			RootCAs:    trustedRootCAs(rootCAs),
 			MinVersion: tls.VersionTLS13,
 			NextProtos: []string{"h2"},
 		},
