@@ -31,11 +31,17 @@ final class TransportRelay {
                 "-path", path,
                 "-listen", "127.0.0.1:51820")
                 .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")))
                 .start();
         Thread.sleep(500);
         if (!process.isAlive()) {
-            throw new IllegalStateException("Транспорт не запустился");
+            java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = process.getInputStream().read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            String details = output.toString("UTF-8").trim();
+            throw new IllegalStateException(details.isEmpty() ? "Транспорт не запустился" : details);
         }
     }
 
