@@ -162,6 +162,7 @@ public final class VpnController extends Service {
                 + applications
                 + "\n[Peer]\n"
                 + "PublicKey = " + store.getServerKey() + "\n"
+                + "AdvancedSecurity = off\n"
                 + "Endpoint = 127.0.0.1:51820\n"
                 + "AllowedIPs = 0.0.0.0/0, ::/0\n"
                 + "PersistentKeepalive = 25\n";
