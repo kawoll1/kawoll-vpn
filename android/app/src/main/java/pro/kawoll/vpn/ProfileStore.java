@@ -41,16 +41,33 @@ final class ProfileStore {
         return getEncrypted("private_key");
     }
 
-    void saveConfiguration(String address, String serverKey, String headerKey) {
+    void saveConfiguration(String serverHost, String quicPort, String tlsPort,
+                           String address, String serverKey, String headerKey) {
+        putEncrypted("server_host", serverHost);
+        putEncrypted("quic_port", quicPort);
+        putEncrypted("tls_port", tlsPort);
         putEncrypted("address", address);
         putEncrypted("server_key", serverKey);
         putEncrypted("header_key", headerKey);
     }
 
     boolean isConfigured() {
-        return preferences.contains("address")
+        return preferences.contains("server_host")
+                && preferences.contains("address")
                 && preferences.contains("server_key")
                 && preferences.contains("header_key");
+    }
+
+    String getServerHost() {
+        return getEncrypted("server_host");
+    }
+
+    String getQuicPort() {
+        return getEncrypted("quic_port");
+    }
+
+    String getTlsPort() {
+        return getEncrypted("tls_port");
     }
 
     String getAddress() {

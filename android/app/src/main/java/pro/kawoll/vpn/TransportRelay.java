@@ -7,29 +7,27 @@ import java.util.concurrent.TimeUnit;
 
 final class TransportRelay {
     enum Kind {
-        QUIC("libquicrelay.so", "5443"),
-        TLS("libtlsrelay.so", "9443");
+        QUIC("libquicrelay.so"),
+        TLS("libtlsrelay.so");
 
         final String binary;
-        final String port;
 
-        Kind(String binary, String port) {
+        Kind(String binary) {
             this.binary = binary;
-            this.port = port;
         }
     }
 
     private Process process;
 
-    void start(Context context, Kind kind) throws Exception {
+    void start(Context context, Kind kind, String serverHost, String port) throws Exception {
         close();
         File executable = new File(context.getApplicationInfo().nativeLibraryDir, kind.binary);
         if (!executable.isFile()) {
             throw new IllegalStateException("Транспортный модуль не установлен");
         }
         process = new ProcessBuilder(executable.getAbsolutePath(),
-                "-server", "vpn.kawoll.pro:" + kind.port,
-                "-server-name", "vpn.kawoll.pro",
+                "-server", serverHost + ":" + port,
+                "-server-name", serverHost,
                 "-listen", "127.0.0.1:51820")
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")))

@@ -87,7 +87,8 @@ public final class VpnController extends Service {
             }
             publish("Подключение " + kind.name());
             try {
-                relay.start(this, kind);
+                String port = kind == TransportRelay.Kind.QUIC ? store.getQuicPort() : store.getTlsPort();
+                relay.start(this, kind, store.getServerHost(), port);
                 Config config = buildConfig();
                 if (backend.getState(tunnel) != Tunnel.State.UP) {
                     backend.setState(tunnel, Tunnel.State.UP, config);

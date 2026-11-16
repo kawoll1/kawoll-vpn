@@ -25,6 +25,9 @@ import android.widget.Toast;
 public final class MainActivity extends Activity {
     private ProfileStore store;
     private TextView status;
+    private EditText serverHost;
+    private EditText quicPort;
+    private EditText tlsPort;
     private EditText address;
     private EditText serverKey;
     private EditText headerKey;
@@ -88,10 +91,18 @@ public final class MainActivity extends Activity {
         });
         content.addView(copy);
 
+        serverHost = addInput(content, "Домен VPN-сервера");
+        quicPort = addInput(content, "Порт QUIC");
+        tlsPort = addInput(content, "Порт TLS");
         address = addInput(content, "VPN-адрес, например 10.77.0.2/32");
         serverKey = addInput(content, "Публичный ключ сервера AmneziaWG");
         headerKey = addInput(content, "HeaderProtectionKey");
+        quicPort.setText("5443");
+        tlsPort.setText("9443");
         if (store.isConfigured()) {
+            serverHost.setText(store.getServerHost());
+            quicPort.setText(store.getQuicPort());
+            tlsPort.setText(store.getTlsPort());
             address.setText(store.getAddress());
             serverKey.setText(store.getServerKey());
             headerKey.setText(store.getHeaderKey());
@@ -134,9 +145,16 @@ public final class MainActivity extends Activity {
     }
 
     private boolean save() {
+        String hostText = serverHost.getText().toString().trim();
+        String quicText = quicPort.getText().toString().trim();
+        String tlsText = tlsPort.getText().toString().trim();
         String addressText = address.getText().toString().trim();
         String serverText = serverKey.getText().toString().trim();
         String headerText = headerKey.getText().toString().trim();
+        if (!hostText.matches("[A-Za-z0-9.-]+") || !validPort(quicText) || !validPort(tlsText)) {
+            Toast.makeText(this, "Проверьте домен и порты сервера", Toast.LENGTH_LONG).show();
+            return false;
+        }
         if (!addressText.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32")) {
             Toast.makeText(this, "Введите IPv4-адрес с маской /32", Toast.LENGTH_LONG).show();
             return false;
@@ -145,10 +163,19 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Проверьте ключи сервера", Toast.LENGTH_LONG).show();
             return false;
         }
-        store.saveConfiguration(addressText, serverText, headerText);
+        store.saveConfiguration(hostText, quicText, tlsText, addressText, serverText, headerText);
         store.setSplitMode(splitMode.getSelectedItemPosition());
         Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show();
         return true;
+    }
+
+    private boolean validPort(String value) {
+        try {
+            int port = Integer.parseInt(value);
+            return port > 0 && port <= 65535;
+        } catch (NumberFormatException error) {
+            return false;
+        }
     }
 
     private void connect() {
