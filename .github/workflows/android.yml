@@ -1,0 +1,37 @@
+name: Проверка Android
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Lint и сборка APK
+        working-directory: android
+        run: ./gradlew lintDebug assembleDebug
+      - name: Сохранить APK для проверки
+        uses: actions/upload-artifact@v4
+        with:
+          name: KawollVPN-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
