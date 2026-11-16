@@ -160,10 +160,6 @@ public final class VpnController extends Service {
                 + "S1 = 32\nS2 = 32\nS3 = 32\nS4 = 32\n"
                 + "H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n"
                 + "HeaderProtectionKey = " + store.getHeaderKey() + "\n"
-                + "ContentPaddingAddition = 0-32\n"
-                + "RekeyAfterTime = 110-120\nRekeyTimeout = 5-10\n"
-                + "RejectAfterTime = 170-180\nKeepaliveTimeout = 20-30\n"
-                + "MaxHandshakeAttempts = 3-6\nRandomTrailers = on\nDisableCookies = on\n"
                 + applications
                 + "\n[Peer]\n"
                 + "PublicKey = " + store.getServerKey() + "\n"
