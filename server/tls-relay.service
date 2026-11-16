@@ -7,6 +7,8 @@ Requires=awg-quick@awg0.service
 [Service]
 Type=simple
 DynamicUser=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 LoadCredential=fullchain.pem:/etc/amnezia/protocol-vpn/tls/fullchain.pem
 LoadCredential=privkey.pem:/etc/amnezia/protocol-vpn/tls/privkey.pem
 LoadCredential=transport-path:/etc/amnezia/protocol-vpn/transport-path
