@@ -159,7 +159,6 @@ public final class VpnController extends Service {
                 + "Jc = 4\nJmin = 8\nJmax = 80\n"
                 + "S1 = 32\nS2 = 32\nS3 = 32\nS4 = 32\n"
                 + "H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n"
-                + "HeaderProtectionKey = " + store.getHeaderKey() + "\n"
                 + applications
                 + "\n[Peer]\n"
                 + "PublicKey = " + store.getServerKey() + "\n"

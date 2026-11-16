@@ -10,8 +10,8 @@ android {
         applicationId = "pro.kawoll.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
     }
 
     compileOptions {
