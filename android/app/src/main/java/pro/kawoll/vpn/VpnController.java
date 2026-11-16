@@ -100,7 +100,8 @@ public final class VpnController extends Service {
                 }
                 error = "Сервер не отвечает";
             } catch (Exception exception) {
-                error = exception.getMessage() == null ? "Ошибка подключения" : exception.getMessage();
+                error = exception.getClass().getSimpleName()
+                        + (exception.getMessage() == null ? "" : ": " + exception.getMessage());
             }
             try {
                 relay.close();
