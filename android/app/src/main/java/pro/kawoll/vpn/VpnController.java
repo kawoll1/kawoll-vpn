@@ -96,6 +96,7 @@ public final class VpnController extends Service {
                 if (awaitHandshake()) {
                     activeTransport = kind;
                     publish("Подключено через " + kind.name());
+                    monitorSpeed(kind);
                     return;
                 }
                 error = "Сервер не отвечает";
@@ -132,6 +133,46 @@ public final class VpnController extends Service {
             }
         }
         return false;
+    }
+
+    private void monitorSpeed(TransportRelay.Kind kind) {
+        Thread monitor = new Thread(() -> {
+            long previousRx = 0;
+            long previousTx = 0;
+            long previousTime = System.nanoTime();
+            while (wanted && activeTransport == kind && relay.isRunning()) {
+                try {
+                    Thread.sleep(1000);
+                    Statistics statistics = backend.getStatistics(tunnel);
+                    long now = System.nanoTime();
+                    long rx = statistics.totalRx();
+                    long tx = statistics.totalTx();
+                    double seconds = (now - previousTime) / 1_000_000_000.0;
+                    String status = kind + "  ↓ " + formatSpeed((rx - previousRx) / seconds)
+                            + "  ↑ " + formatSpeed((tx - previousTx) / seconds);
+                    publish(status);
+                    previousRx = rx;
+                    previousTx = tx;
+                    previousTime = now;
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (Exception ignored) {
+                    return;
+                }
+            }
+        }, "vpn-speed");
+        monitor.start();
+    }
+
+    private String formatSpeed(double bytesPerSecond) {
+        if (bytesPerSecond >= 1024 * 1024) {
+            return String.format(java.util.Locale.ROOT, "%.1f МБ/с", bytesPerSecond / (1024 * 1024));
+        }
+        if (bytesPerSecond >= 1024) {
+            return String.format(java.util.Locale.ROOT, "%.1f КБ/с", bytesPerSecond / 1024);
+        }
+        return Math.max(0, Math.round(bytesPerSecond)) + " Б/с";
     }
 
     private Config buildConfig() throws Exception {

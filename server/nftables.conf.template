@@ -5,6 +5,8 @@ table inet protocol_vpn {
         ct state established,related accept
         iifname "@AWG_INTERFACE@" oifname "@AWG_WAN_INTERFACE@" ip saddr @AWG_NETWORK@ accept
         iifname "@AWG_WAN_INTERFACE@" oifname "@AWG_INTERFACE@" ip daddr @AWG_NETWORK@ accept
+        iifname "@AWG_INTERFACE@" oifname "@AWG_WAN_INTERFACE@" ip6 saddr @AWG_IPV6_NETWORK@ accept
+        iifname "@AWG_WAN_INTERFACE@" oifname "@AWG_INTERFACE@" ip6 daddr @AWG_IPV6_NETWORK@ accept
     }
 }
 
@@ -13,5 +15,13 @@ table ip protocol_vpn_nat {
         type nat hook postrouting priority srcnat;
         policy accept;
         oifname "@AWG_WAN_INTERFACE@" ip saddr @AWG_NETWORK@ masquerade
+    }
+}
+
+table ip6 protocol_vpn_nat {
+    chain postrouting {
+        type nat hook postrouting priority srcnat;
+        policy accept;
+        oifname "@AWG_WAN_INTERFACE@" ip6 saddr @AWG_IPV6_NETWORK@ masquerade
     }
 }
