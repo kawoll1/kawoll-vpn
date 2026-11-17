@@ -79,8 +79,15 @@ public final class MainActivity extends Activity {
         status.setPadding(0, 36, 0, 36);
         center.addView(status);
 
+        TextView settingsArrow = new TextView(this);
+        settingsArrow.setText("⌃");
+        settingsArrow.setTextColor(Color.WHITE);
+        settingsArrow.setTextSize(42);
+        settingsArrow.setGravity(Gravity.CENTER);
+        content.addView(settingsArrow);
+
         Button settings = new Button(this);
-        settings.setText("↑  ОТКРЫТЬ КОНФИГ");
+        settings.setText("ОТКРЫТЬ КОНФИГ");
         settings.setTextColor(Color.WHITE);
         settings.setTextSize(22);
         settings.setBackground(null);
@@ -92,7 +99,6 @@ public final class MainActivity extends Activity {
 
     private void openSettings() {
         startActivity(new Intent(this, SettingsActivity.class));
-        overridePendingTransition(R.anim.slide_in_up, 0);
     }
 
     private void toggleVpn() {
