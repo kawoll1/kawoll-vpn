@@ -150,7 +150,7 @@ public final class VpnController extends Service {
                     long tx = statistics.totalTx();
                     if (rx > previousRx) {
                         lastReceived = now;
-                    } else if (now - lastReceived > 35_000_000_000L) {
+                    } else if (now - lastReceived > 15_000_000_000L) {
                         publish("Соединение зависло, переподключаюсь");
                         executor.execute(VpnController.this::connect);
                         return;
@@ -213,7 +213,7 @@ public final class VpnController extends Service {
                 + "PublicKey = " + store.getServerKey() + "\n"
                 + "Endpoint = 127.0.0.1:51820\n"
                 + "AllowedIPs = 0.0.0.0/0, ::/0\n"
-                + "PersistentKeepalive = 25\n";
+                + "PersistentKeepalive = 5\n";
         try {
             return Config.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
         } catch (org.amnezia.awg.config.BadConfigException error) {
