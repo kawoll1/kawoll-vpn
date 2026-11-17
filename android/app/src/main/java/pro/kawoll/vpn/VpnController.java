@@ -140,6 +140,7 @@ public final class VpnController extends Service {
             long previousRx = 0;
             long previousTx = 0;
             long previousTime = System.nanoTime();
+            long lastReceived = previousTime;
             while (wanted && activeTransport == kind && relay.isRunning()) {
                 try {
                     Thread.sleep(1000);
@@ -147,6 +148,13 @@ public final class VpnController extends Service {
                     long now = System.nanoTime();
                     long rx = statistics.totalRx();
                     long tx = statistics.totalTx();
+                    if (rx > previousRx) {
+                        lastReceived = now;
+                    } else if (now - lastReceived > 35_000_000_000L) {
+                        publish("Соединение зависло, переподключаюсь");
+                        executor.execute(VpnController.this::connect);
+                        return;
+                    }
                     double seconds = (now - previousTime) / 1_000_000_000.0;
                     String status = kind + "  ↓ " + formatSpeed((rx - previousRx) / seconds)
                             + "  ↑ " + formatSpeed((tx - previousTx) / seconds);
