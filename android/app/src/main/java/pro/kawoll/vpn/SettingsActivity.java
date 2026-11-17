@@ -63,10 +63,20 @@ public final class SettingsActivity extends Activity {
         scroll.addView(content);
         setContentView(scroll);
 
+        Button back = new Button(this);
+        back.setText("← НАЗАД");
+        back.setTextColor(Color.rgb(64, 220, 130));
+        back.setAllCaps(false);
+        back.setOnClickListener(view -> finish());
+        content.addView(back);
+
         TextView title = new TextView(this);
-        title.setText("Kawoll VPN");
+        title.setText("НАСТРОЙКИ КОНФИГА");
         title.setTextSize(28);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setLetterSpacing(0.08f);
         title.setTextColor(Color.rgb(64, 220, 130));
+        title.setShadowLayer(16, 0, 0, Color.rgb(0, 180, 100));
         content.addView(title);
 
         status = new TextView(this);
@@ -199,20 +209,45 @@ public final class SettingsActivity extends Activity {
     }
 
     private EditText addInput(LinearLayout content, String hint) {
-        addLabel(content, hint);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, 16, 0, 16);
+        TextView label = new TextView(this);
+        label.setText(hint);
+        label.setTextColor(Color.rgb(64, 220, 130));
+        label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        label.setShadowLayer(8, 0, 0, Color.rgb(0, 140, 75));
+        row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button info = new Button(this);
+        info.setText("i");
+        info.setTextColor(Color.rgb(64, 220, 130));
+        info.setOnClickListener(view -> new android.app.AlertDialog.Builder(this)
+                .setTitle(hint).setMessage(fieldDescription(hint))
+                .setPositiveButton("Понятно", null).show());
+        row.addView(info);
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setTextColor(Color.rgb(64, 220, 130));
-        input.setHintTextColor(Color.rgb(64, 220, 130));
+        input.setTextColor(Color.BLACK);
+        input.setHintTextColor(Color.DKGRAY);
         android.graphics.drawable.GradientDrawable field = new android.graphics.drawable.GradientDrawable();
-        field.setColor(Color.rgb(8, 55, 32));
-        field.setCornerRadius(16);
+        field.setColor(Color.WHITE);
+        field.setCornerRadius(28);
+        field.setStroke(3, Color.rgb(64, 220, 130));
         input.setBackground(field);
         input.setPadding(24, 12, 24, 12);
-        input.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        content.addView(input);
+        row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(row);
         return input;
+    }
+
+    private String fieldDescription(String hint) {
+        if (hint.contains("Домен")) return "Адрес вашего VPN-сервера. Менять не нужно при обычном использовании.";
+        if (hint.contains("QUIC")) return "Порт основного быстрого транспорта HTTP/3.";
+        if (hint.contains("TLS")) return "Порт резервного транспорта HTTP/2.";
+        if (hint.contains("HTTP")) return "Секретный адрес потока, общий для пользователей этого сервера.";
+        if (hint.contains("VPN-адрес")) return "Личный адрес устройства внутри VPN. У каждого пользователя он свой.";
+        if (hint.contains("сервер")) return "Публичный ключ AmneziaWG сервера. Это не ваш закрытый ключ.";
+        return "Общий ключ защиты заголовков транспорта. Не публикуйте его открыто.";
     }
 
     private void addLabel(LinearLayout content, String text) {

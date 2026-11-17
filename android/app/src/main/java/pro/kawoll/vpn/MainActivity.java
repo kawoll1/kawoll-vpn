@@ -47,6 +47,9 @@ public final class MainActivity extends Activity {
         title.setText("kawollVPN");
         title.setTextColor(GREEN);
         title.setTextSize(32);
+        title.setLetterSpacing(0.08f);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setShadowLayer(18, 0, 0, GREEN);
         content.addView(title);
 
         LinearLayout center = new LinearLayout(this);
