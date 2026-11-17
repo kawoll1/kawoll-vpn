@@ -134,15 +134,26 @@ public final class SettingsActivity extends Activity {
             headerKey.setText(store.getHeaderKey());
         }
 
-        addLabel(content, "Раздельное туннелирование");
+        LinearLayout splitRow = new LinearLayout(this);
+        splitRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView splitLabel = new TextView(this);
+        splitLabel.setText("Раздельное туннелирование");
+        splitLabel.setTextColor(Color.rgb(64, 220, 130));
+        splitLabel.setTextSize(14);
+        splitRow.addView(splitLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         splitMode = new Spinner(this);
         splitMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Весь трафик", "Только выбранные приложения", "Всё, кроме выбранных"}));
+                new String[]{"Весь трафик", "Только выбранные", "Всё, кроме выбранных"}));
         splitMode.setSelection(store.getSplitMode());
-        content.addView(splitMode);
+        splitMode.setBackgroundColor(Color.WHITE);
+        splitRow.addView(splitMode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(splitRow);
 
         Button apps = new Button(this);
         apps.setText("Выбрать приложения");
+        apps.setTextSize(12);
+        apps.setMinHeight(0);
+        apps.setMinimumHeight(0);
         apps.setOnClickListener(view -> startActivity(new Intent(this, AppListActivity.class)));
         content.addView(apps);
 
@@ -211,9 +222,10 @@ public final class SettingsActivity extends Activity {
     private EditText addInput(LinearLayout content, String hint) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 16, 0, 16);
+        row.setPadding(0, 8, 0, 8);
         TextView label = new TextView(this);
         label.setText(hint);
+        label.setTextSize(14);
         label.setTextColor(Color.rgb(64, 220, 130));
         label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         label.setShadowLayer(8, 0, 0, Color.rgb(0, 140, 75));
@@ -221,10 +233,14 @@ public final class SettingsActivity extends Activity {
         Button info = new Button(this);
         info.setText("i");
         info.setTextColor(Color.rgb(64, 220, 130));
+        info.setBackground(null);
+        info.setMinWidth(0);
+        info.setMinimumWidth(0);
+        info.setPadding(8, 0, 8, 0);
         info.setOnClickListener(view -> new android.app.AlertDialog.Builder(this)
                 .setTitle(hint).setMessage(fieldDescription(hint))
                 .setPositiveButton("Понятно", null).show());
-        row.addView(info);
+        row.addView(info, new LinearLayout.LayoutParams(64, 80));
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setTextColor(Color.BLACK);

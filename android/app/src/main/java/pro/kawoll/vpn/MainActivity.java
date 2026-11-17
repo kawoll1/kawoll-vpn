@@ -81,7 +81,8 @@ public final class MainActivity extends Activity {
 
         Button settings = new Button(this);
         settings.setText("ОТКРЫТЬ КОНФИГ");
-        settings.setTextColor(GREEN);
+        settings.setTextColor(Color.WHITE);
+        settings.setBackground(null);
         settings.setAllCaps(false);
         settings.setOnClickListener(view -> startActivity(new Intent(this, SettingsActivity.class)));
         content.addView(settings);
