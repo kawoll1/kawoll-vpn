@@ -67,8 +67,16 @@ public final class SettingsActivity extends Activity {
         scroll.addView(content);
         setContentView(scroll);
 
+        TextView backArrow = new TextView(this);
+        backArrow.setText("∨");
+        backArrow.setTextColor(Color.rgb(64, 220, 130));
+        backArrow.setTextSize(52);
+        backArrow.setGravity(Gravity.CENTER);
+        backArrow.setOnClickListener(view -> finish());
+        content.addView(backArrow);
+
         Button back = new Button(this);
-        back.setText("↓ Вернуться к подключению");
+        back.setText("Вернуться к подключению");
         back.setTextColor(Color.rgb(64, 220, 130));
         back.setAllCaps(false);
         back.setOnClickListener(view -> finish());
@@ -355,6 +363,20 @@ public final class SettingsActivity extends Activity {
     public void finish() {
         super.finish();
         overridePendingTransition(0, R.anim.slide_out_down);
+    }
+
+    private float gestureStartY;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            gestureStartY = event.getRawY();
+        } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                && event.getRawY() - gestureStartY > 120) {
+            finish();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override

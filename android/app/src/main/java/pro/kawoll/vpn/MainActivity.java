@@ -80,10 +80,11 @@ public final class MainActivity extends Activity {
         center.addView(status);
 
         TextView settingsArrow = new TextView(this);
-        settingsArrow.setText("⌃");
+        settingsArrow.setText("∧");
         settingsArrow.setTextColor(Color.WHITE);
-        settingsArrow.setTextSize(42);
+        settingsArrow.setTextSize(52);
         settingsArrow.setGravity(Gravity.CENTER);
+        settingsArrow.setOnClickListener(view -> openSettings());
         content.addView(settingsArrow);
 
         Button settings = new Button(this);
@@ -140,6 +141,20 @@ public final class MainActivity extends Activity {
         androidx.core.content.ContextCompat.registerReceiver(this, statusReceiver,
                 new IntentFilter(VpnController.ACTION_STATUS),
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    private float gestureStartY;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            gestureStartY = event.getRawY();
+        } else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                && gestureStartY - event.getRawY() > 120) {
+            openSettings();
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
