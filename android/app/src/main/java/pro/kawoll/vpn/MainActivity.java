@@ -22,6 +22,11 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
 public final class MainActivity extends Activity {
     private ProfileStore store;
     private TextView status;
@@ -33,6 +38,7 @@ public final class MainActivity extends Activity {
     private EditText serverKey;
     private EditText headerKey;
     private Spinner splitMode;
+    private TextView publicKey;
 
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override
@@ -45,6 +51,9 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new ProfileStore(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
+        }
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(40, 50, 40, 40);
@@ -78,7 +87,7 @@ public final class MainActivity extends Activity {
         content.addView(disconnect);
 
         addLabel(content, "Ваш публичный ключ — отправьте администратору");
-        TextView publicKey = new TextView(this);
+        publicKey = new TextView(this);
         publicKey.setText(store.getPublicKey());
         publicKey.setTextIsSelectable(true);
         publicKey.setPadding(0, 8, 0, 8);
@@ -127,6 +136,62 @@ public final class MainActivity extends Activity {
         save.setText("Сохранить настройки");
         save.setOnClickListener(view -> save());
         content.addView(save);
+
+        Button share = new Button(this);
+        share.setText("Поделиться личным конфигом");
+        share.setOnClickListener(view -> shareProfile());
+        content.addView(share);
+
+        Button importButton = new Button(this);
+        importButton.setText("Импортировать конфиг");
+        importButton.setOnClickListener(view -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"), 3));
+        content.addView(importButton);
+    }
+
+    private void shareProfile() {
+        if (!save()) {
+            return;
+        }
+        try {
+            File file = new File(getCacheDir(), "kawoll-personal-profile.json");
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                output.write(store.exportProfile().toString().getBytes(StandardCharsets.UTF_8));
+            }
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this,
+                    getPackageName() + ".profile", file);
+            Intent intent = new Intent(Intent.ACTION_SEND).setType("application/json")
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Файл содержит закрытый ключ — только доверенному владельцу"));
+        } catch (Exception error) {
+            Toast.makeText(this, "Не удалось экспортировать профиль", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importProfile(Intent data) {
+        try (InputStream input = getContentResolver().openInputStream(data.getData())) {
+            byte[] bytes = new byte[16385];
+            int count = input.read(bytes);
+            if (count < 0 || count > 16384 || input.read() != -1) {
+                throw new IllegalArgumentException("Недопустимый размер файла");
+            }
+            org.json.JSONObject profile = new org.json.JSONObject(new String(bytes, 0, count, StandardCharsets.UTF_8));
+            serverHost.setText(profile.getString("serverHost"));
+            quicPort.setText(profile.getString("quicPort"));
+            tlsPort.setText(profile.getString("tlsPort"));
+            transportPath.setText(profile.getString("transportPath"));
+            address.setText(profile.getString("address"));
+            serverKey.setText(profile.getString("serverKey"));
+            headerKey.setText(profile.getString("headerKey"));
+            if (!save()) {
+                return;
+            }
+            store.importProfile(profile);
+            publicKey.setText(store.getPublicKey());
+            Toast.makeText(this, "Личный профиль импортирован", Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Неверный или повреждённый файл профиля", Toast.LENGTH_LONG).show();
+        }
     }
 
     private EditText addInput(LinearLayout content, String hint) {
@@ -205,6 +270,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == 1 && resultCode == RESULT_OK) {
             startVpn();
+        } else if (requestCode == 3 && resultCode == RESULT_OK && data != null) {
+            importProfile(data);
         }
     }
 

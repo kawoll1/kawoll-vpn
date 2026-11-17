@@ -104,6 +104,40 @@ final class ProfileStore {
         preferences.edit().putStringSet("selected_apps", new java.util.HashSet<>(packages)).apply();
     }
 
+    org.json.JSONObject exportProfile() throws org.json.JSONException {
+        org.json.JSONObject profile = new org.json.JSONObject();
+        profile.put("format", 1);
+        profile.put("privateKey", getPrivateKey());
+        profile.put("serverHost", getServerHost());
+        profile.put("quicPort", getQuicPort());
+        profile.put("tlsPort", getTlsPort());
+        profile.put("transportPath", getTransportPath());
+        profile.put("address", getAddress());
+        profile.put("serverKey", getServerKey());
+        profile.put("headerKey", getHeaderKey());
+        return profile;
+    }
+
+    void importProfile(org.json.JSONObject profile) throws org.json.JSONException {
+        if (profile.optInt("format") != 1) {
+            throw new org.json.JSONException("Неподдерживаемый формат профиля");
+        }
+        try {
+            KeyPair keyPair = new KeyPair(org.amnezia.awg.crypto.Key.fromBase64(profile.getString("privateKey")));
+            putEncrypted("private_key", keyPair.getPrivateKey().toBase64());
+            preferences.edit().putString("public_key", keyPair.getPublicKey().toBase64()).apply();
+        } catch (org.amnezia.awg.crypto.KeyFormatException error) {
+            throw new org.json.JSONException("Неверный закрытый ключ");
+        }
+        putEncrypted("server_host", profile.getString("serverHost"));
+        putEncrypted("quic_port", profile.getString("quicPort"));
+        putEncrypted("tls_port", profile.getString("tlsPort"));
+        putEncrypted("transport_path", profile.getString("transportPath"));
+        putEncrypted("address", profile.getString("address"));
+        putEncrypted("server_key", profile.getString("serverKey"));
+        putEncrypted("header_key", profile.getString("headerKey"));
+    }
+
     private void putEncrypted(String name, String value) {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
