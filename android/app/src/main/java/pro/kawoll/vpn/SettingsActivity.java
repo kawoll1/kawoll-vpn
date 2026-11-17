@@ -64,7 +64,7 @@ public final class SettingsActivity extends Activity {
         setContentView(scroll);
 
         Button back = new Button(this);
-        back.setText("← НАЗАД");
+        back.setText("↓ Вернуться к подключению");
         back.setTextColor(Color.rgb(64, 220, 130));
         back.setAllCaps(false);
         back.setOnClickListener(view -> finish());
@@ -86,18 +86,7 @@ public final class SettingsActivity extends Activity {
         status.setPadding(0, 24, 0, 24);
         content.addView(status);
 
-        Button connect = new Button(this);
-        connect.setText("Подключить");
-        connect.setOnClickListener(view -> connect());
-        content.addView(connect);
-
-        Button disconnect = new Button(this);
-        disconnect.setText("Отключить");
-        disconnect.setOnClickListener(view -> {
-            status.setText("Отключено");
-            startService(new Intent(this, VpnController.class).setAction(VpnController.ACTION_DISCONNECT));
-        });
-        content.addView(disconnect);
+        status.setText("Управление подключением — на главном экране");
 
         addLabel(content, "Ваш публичный ключ — отправьте администратору");
         publicKey = new TextView(this);
@@ -145,7 +134,11 @@ public final class SettingsActivity extends Activity {
         splitMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Весь трафик", "Только выбранные", "Всё, кроме выбранных"}));
         splitMode.setSelection(store.getSplitMode());
-        splitMode.setBackgroundColor(Color.WHITE);
+        android.graphics.drawable.GradientDrawable splitBackground = new android.graphics.drawable.GradientDrawable();
+        splitBackground.setColor(Color.WHITE);
+        splitBackground.setCornerRadius(28);
+        splitBackground.setStroke(3, Color.rgb(64, 220, 130));
+        splitMode.setBackground(splitBackground);
         splitRow.addView(splitMode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         content.addView(splitRow);
 
@@ -233,14 +226,21 @@ public final class SettingsActivity extends Activity {
         Button info = new Button(this);
         info.setText("i");
         info.setTextColor(Color.rgb(64, 220, 130));
-        info.setBackground(null);
+        info.setAllCaps(false);
+        info.setTextSize(20);
+        android.graphics.drawable.GradientDrawable infoCircle = new android.graphics.drawable.GradientDrawable();
+        infoCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        infoCircle.setStroke(3, Color.rgb(64, 220, 130));
+        info.setBackground(infoCircle);
         info.setMinWidth(0);
         info.setMinimumWidth(0);
-        info.setPadding(8, 0, 8, 0);
+        info.setPadding(0, 0, 0, 0);
         info.setOnClickListener(view -> new android.app.AlertDialog.Builder(this)
                 .setTitle(hint).setMessage(fieldDescription(hint))
                 .setPositiveButton("Понятно", null).show());
-        row.addView(info, new LinearLayout.LayoutParams(64, 80));
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(72, 72);
+        infoParams.setMargins(8, 0, 12, 0);
+        row.addView(info, infoParams);
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setTextColor(Color.BLACK);
@@ -345,6 +345,12 @@ public final class SettingsActivity extends Activity {
         IntentFilter filter = new IntentFilter(VpnController.ACTION_STATUS);
         androidx.core.content.ContextCompat.registerReceiver(this, statusReceiver, filter,
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, R.anim.slide_out_down);
     }
 
     @Override

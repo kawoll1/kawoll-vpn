@@ -80,13 +80,19 @@ public final class MainActivity extends Activity {
         center.addView(status);
 
         Button settings = new Button(this);
-        settings.setText("ОТКРЫТЬ КОНФИГ");
+        settings.setText("↑  ОТКРЫТЬ КОНФИГ");
         settings.setTextColor(Color.WHITE);
+        settings.setTextSize(22);
         settings.setBackground(null);
         settings.setAllCaps(false);
-        settings.setOnClickListener(view -> startActivity(new Intent(this, SettingsActivity.class)));
+        settings.setOnClickListener(view -> openSettings());
         content.addView(settings);
         setContentView(content);
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+        overridePendingTransition(R.anim.slide_in_up, 0);
     }
 
     private void toggleVpn() {
@@ -98,7 +104,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!new ProfileStore(this).isConfigured()) {
-            startActivity(new Intent(this, SettingsActivity.class));
+            openSettings();
             return;
         }
         Intent permission = VpnService.prepare(this);
