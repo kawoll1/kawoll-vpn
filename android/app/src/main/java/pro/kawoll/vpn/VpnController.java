@@ -162,8 +162,8 @@ public final class VpnController extends Service {
                     } else {
                         lowResponseSince = 0;
                     }
-                    if (now - lastReceived > 15_000_000_000L
-                            || lowResponseSince > 0 && now - lowResponseSince > 15_000_000_000L) {
+                    if (now - lastReceived > 10_000_000_000L
+                            || lowResponseSince > 0 && now - lowResponseSince > 10_000_000_000L) {
                         publish("Соединение зависло, переподключаюсь");
                         executor.execute(VpnController.this::connect);
                         return;
