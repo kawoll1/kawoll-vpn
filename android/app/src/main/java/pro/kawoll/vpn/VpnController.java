@@ -198,7 +198,7 @@ public final class VpnController extends Service {
     private Config buildConfig() throws Exception {
         String privateKey = store.getPrivateKey();
         String address = store.getAddress();
-        String ipv6 = "fd00:77::" + address.replaceAll(".*/", "").replace('.', ':') + "/128";
+        String ipv6 = "fd00:77::" + address.split("/")[0].replace('.', ':') + "/128";
         StringBuilder applications = new StringBuilder();
         Set<String> selected = store.getSelectedApps();
         if (store.getSplitMode() == 1) {
