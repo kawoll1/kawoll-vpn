@@ -1,6 +1,6 @@
 # Protocol VPN
 
-Частный VPN для четырёх пользователей на базе AmneziaWG. Обязательные требования находятся в [CONSTITUTION.md](CONSTITUTION.md).
+Частный VPN для пяти пользователей на базе AmneziaWG. Обязательные требования находятся в [CONSTITUTION.md](CONSTITUTION.md).
 
 ## Сервер
 

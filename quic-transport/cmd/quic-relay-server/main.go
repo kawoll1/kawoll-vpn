@@ -34,7 +34,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	server := relay.Server{AWGAddress: *awgAddress, MaxSessions: 4, Path: path}
+	server := relay.Server{AWGAddress: *awgAddress, MaxSessions: 5, Path: path}
 	log.Printf("QUIC relay listening on %s", *address)
 	if err := server.ListenAndServe(ctx, *address, certificate); err != nil {
 		log.Fatalf("QUIC relay: %v", err)
