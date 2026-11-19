@@ -39,3 +39,7 @@ sudo vpn-admin revoke user1
 Поддерживаются полный туннель, список разрешённых приложений и список исключений. Сначала приложение пробует QUIC, затем TLS без снятия VPN-маршрутов между попытками. Перед подключением нужно сохранить домен, порты, секретный HTTP-путь, VPN-адрес, публичный ключ AmneziaWG и `HeaderProtectionKey` сервера.
 
 Для сборки требуются JDK 17, Android SDK 36 и Go. Транспортные исполняемые файлы для ARM64 и эмулятора x86_64 создаются командой `./android/build-relays.sh`; затем выполняется `./gradlew assembleDebug` в каталоге `android`.
+
+## Windows и Linux Mint
+
+Общее desktop-приложение находится в `desktop`. Оно поддерживает профили Android, автоматический выбор QUIC/TLS, полный туннель и маршруты по доменам/IP. В Windows используется туннельная служба AmneziaWG, в Linux — `awg-quick` через `pkexec`. Требования и инструкция находятся в [desktop/README.md](desktop/README.md), автоматическая сборка обеих платформ — в `.github/workflows/desktop.yml`.

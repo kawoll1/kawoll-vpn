@@ -1,0 +1,40 @@
+# kawollVPN для Windows и Linux Mint
+
+Приложение использует тот же JSON-профиль формата 1, что и Android. Закрытый ключ создаётся на устройстве. В Windows профиль защищается DPAPI, в Linux файл доступен только текущему пользователю.
+
+## Требования
+
+- Windows 10/11: установленный [AmneziaWG для Windows](https://github.com/amnezia-vpn/amneziawg-windows-client/releases). Приложение запрашивает права администратора для управления туннельной службой.
+- Linux Mint: пакеты `amneziawg`, `amneziawg-tools`, `openresolv` и `policykit-1`.
+
+```bash
+sudo apt install openresolv policykit-1
+```
+
+Если AmneziaWG отсутствует в репозитории, установите его из официального PPA `ppa:amnezia/ppa`, затем установите `amneziawg` и `amneziawg-tools`.
+
+## Подключение
+
+1. Скопируйте публичный ключ из приложения и передайте администратору. Для каждого компьютера нужен отдельный peer.
+2. Заполните параметры сервера или импортируйте личный JSON-профиль.
+3. Оставьте список маршрутов пустым для полного туннеля либо укажите домены, IP и подсети по одному на строку.
+4. Сохраните конфигурацию и нажмите «Подключить».
+
+В автоматическом режиме приложение пробует QUIC, затем TLS. Маршруты для доменов определяются заново при каждом подключении; CDN может использовать дополнительные домены и менять адреса. DNS-серверы туннеля добавляются в маршруты и при выборочном режиме.
+
+Экспортированный JSON содержит закрытый ключ: не публикуйте его в issue и не передавайте другим людям.
+
+## Сборка
+
+GitHub Actions собирает исполняемые файлы и транспортные модули для Windows и Linux. Локально требуется Go и Python 3.12:
+
+```bash
+cd desktop
+python3 -m pip install -r requirements-build.txt
+mkdir -p bin
+go -C ../quic-transport build -trimpath -o bin/quic-relay-client ./cmd/quic-relay-client
+go -C ../quic-transport build -trimpath -o bin/tls-relay-client ./cmd/tls-relay-client
+pyinstaller --clean --noconfirm kawollvpn.spec
+```
+
+Результат: `dist/KawollVPN` (`KawollVPN.exe` в Windows).

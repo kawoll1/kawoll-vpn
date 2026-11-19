@@ -1,0 +1,81 @@
+name: Сборка Windows и Linux
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'desktop/**'
+      - 'quic-transport/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'quic-transport/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            suffix: ''
+          - os: windows-latest
+            suffix: '.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: quic-transport/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: desktop/requirements-build.txt
+      - name: Собрать транспорты
+        working-directory: quic-transport
+        shell: bash
+        run: |
+          mkdir -p ../desktop/bin
+          go test ./...
+          go build -trimpath -o "../desktop/bin/quic-relay-client${{ matrix.suffix }}" ./cmd/quic-relay-client
+          go build -trimpath -o "../desktop/bin/tls-relay-client${{ matrix.suffix }}" ./cmd/tls-relay-client
+      - name: Установить зависимости
+        working-directory: desktop
+        run: python -m pip install -r requirements-build.txt
+      - name: Проверить профиль и интерфейс
+        working-directory: desktop
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+          from kawollvpn.profile import Profile
+          from kawollvpn.backend import resolve_routes
+          from PySide6.QtWidgets import QApplication
+          from kawollvpn.ui import MainWindow
+          profile = Profile.generate()
+          assert len(profile.public_key()) == 44
+          assert '1.1.1.1/32' in resolve_routes('example.com')
+          app = QApplication([])
+          window = MainWindow()
+          assert window.windowTitle() == 'kawollVPN'
+          window.close()
+          print('Desktop smoke check passed')
+          PY
+      - name: Собрать приложение
+        working-directory: desktop
+        run: pyinstaller --clean --noconfirm kawollvpn.spec
+      - name: Сохранить приложение
+        uses: actions/upload-artifact@v4
+        with:
+          name: KawollVPN-${{ runner.os }}
+          path: desktop/dist/KawollVPN${{ matrix.suffix }}
+          retention-days: 7
