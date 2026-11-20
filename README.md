@@ -15,8 +15,11 @@ sudo vpn-admin add user1 USER1_PUBLIC_KEY
 sudo vpn-admin add user2 USER2_PUBLIC_KEY
 sudo vpn-admin add user3 USER3_PUBLIC_KEY
 sudo vpn-admin add user4 USER4_PUBLIC_KEY
+sudo vpn-admin check
 sudo vpn-admin apply
 ```
+
+Если сервер уже настроен вручную, `vpn-admin import` строит `peers.json` из текущего `awg0.conf`: публичные ключи, IPv4- и IPv6-адреса. Для новых peer IPv6-адрес выводится автоматически из `AWG_IPV6_NETWORK`. `vpn-admin apply` не перезаписывает конфигурацию, если сгенерированный файл отличается от рабочего; отличия показываются, а для осознанного изменения нужен флаг `--force`. Перед применением полезно выполнить `vpn-admin check` и `vpn-admin write-config --output /tmp/awg0.check.conf`.
 
 Перед установкой нужно настроить SSH-доступ по ключам и убедиться, что отключение парольного входа не закроет доступ администратору. Для подключения по IPv6 в DNS должны быть записи `A` с адресом из `VPN_SERVER_IPV4` и `AAAA` с адресом из `VPN_SERVER_IPV6`; серверные транспорты слушают оба семейства адресов. Внешние транспорты используют настоящие HTTP/3 поверх QUIC на UDP `443` и HTTP/2 поверх TLS 1.3 на TCP `443`, с сертификатом `vvv.kawoll.pro`. VPN-поток открывается только POST-запросом на секретный путь, который сервер читает из `/etc/amnezia/protocol-vpn/transport-path`; остальные запросы получают обычную HTML-страницу. Модули расположены в `quic-transport`, systemd-конфигурации — в `server/quic-relay.service` и `server/tls-relay.service`.
 
