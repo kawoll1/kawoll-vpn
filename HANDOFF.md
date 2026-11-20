@@ -293,7 +293,8 @@ desktop/
 - IPv4/IPv6;
 - экспорт с предупреждением о закрытом ключе;
 - Windows DPAPI;
-- Linux-файл профиля с правами `0600`, каталог `0700`.
+- Linux-файл профиля с правами `0600`, каталог `0700`;
+- запуск Linux-клиента из меню приложений без терминала (`.desktop`, иконка, `Terminal=false`).
 
 Windows использует официальную туннельную службу AmneziaWG:
 
@@ -318,16 +319,33 @@ resolvectl/systemd-resolved для DNS
 Windows:
 
 ```text
-0.8.0
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.0/KawollVPN-0.8.0-Windows.exe
+0.8.2
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Windows.exe
 ```
 
-Linux:
+Linux (приложение + установка в меню):
 
 ```text
-0.8.1
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.1/KawollVPN-0.8.1-Linux
+0.8.2
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Linux.tar.gz
 ```
+
+Linux-бинарник отдельно:
+
+```text
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Linux
+```
+
+Контрольные суммы: `SHA256SUMS` в том же релизе.
+
+Установка Linux:
+
+```bash
+tar -xzf KawollVPN-0.8.2-Linux.tar.gz
+./install-linux.sh
+```
+
+Скрипт `desktop/install-linux.sh` ставит приложение в `~/.local/bin/KawollVPN`, иконку и ярлык `.desktop` с `Terminal=false`; запуск — из меню приложений. Системно: `sudo PREFIX=/usr/local ./install-linux.sh`. Удаление: `./install-linux.sh --uninstall`.
 
 Запуск Linux:
 
@@ -391,7 +409,8 @@ dd40bc9 desktop: use systemd-resolved on Linux
 - `v0.7.2` — таймауты Android 10 секунд;
 - `v0.7.3` — исправление IPv6 Android;
 - `v0.8.0` — первые Windows/Linux-клиенты;
-- `v0.8.1` — DNS через `resolvectl` на Linux.
+- `v0.8.1` — DNS через `resolvectl` на Linux;
+- `v0.8.2` — установка Linux-клиента в меню приложений, запуск без терминала; проверка запуска Windows-приложения в CI.
 
 Перед завершением изменений проверять:
 
