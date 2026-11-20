@@ -37,13 +37,7 @@ https://github.com/kawoll1/kawoll-vpn
 master
 ```
 
-Последний известный коммит:
-
-```text
-111d5b2 server: allow sixth user for Linux desktop
-```
-
-Рабочее дерево после него было чистым.
+Актуальную вершину смотрите командой `git log -1`: handoff обновляется отдельным коммитом, поэтому его собственный хеш здесь не фиксируется.
 
 GitHub CLI:
 
@@ -143,17 +137,21 @@ systemctl status awg-quick@awg0 quic-relay tls-relay
 
 ### Важно для управления сервером
 
-Peer добавлялись напрямую через `awg set` и вручную сохранялись в:
+Изначально peer добавлялись напрямую через `awg set` и вручную сохранялись в:
 
 ```text
 /etc/amnezia/amneziawg/awg0.conf
 ```
 
-Локальный `server/vpn-admin.py` имеет собственное состояние `peers.json`, которое на текущем VPS не синхронизировано с вручную добавленными пользователями.
+20.11.2026 состояние `vpn-admin` синхронизировано с рабочим конфигом:
 
-**Не запускать `vpn-admin apply` на текущем сервере без предварительной синхронизации:** это может перезаписать конфигурацию и удалить существующих пользователей.
+- создан `/etc/amnezia/protocol-vpn/server.env` с фактическими параметрами (`awg0`, порт `51821`, `10.77.0.1/24`, `fd00:77::1/64`, MTU `1280`, WAN `enp0s3`, `AWG_MAX_PEERS=6`);
+- `vpn-admin import` построил `peers.json` из `awg0.conf`: шесть peer, IPv4 и IPv6, имена `peer-2`, `peer-3`, `user3`, `user4`, `user5`, `user6-linux`;
+- `vpn-admin check` проходит без расхождений, то есть генератор воспроизводит рабочий конфиг.
 
-Также исходный `vpn-admin.py` исторически содержит старые параметры `S3 = 32`, `S4 = 32`, `ContentPaddingAddition` и `RandomTrailers`, тогда как рабочая конфигурация использует совместимые параметры `S3 = 0`, `S4 = 0`. Не перезаписывать рабочий конфиг старой генерацией.
+Генератор исправлен: `S3 = 0`, `S4 = 0`, `ContentPaddingAddition = 0`, `RandomTrailers = off`, IPv6-адреса peer сохраняются, `HeaderProtectionKey` серверу не добавляется (в рабочем конфиге его нет).
+
+`vpn-admin apply` теперь отказывается перезаписывать конфиг, если сгенерированный файл отличается от текущего, и показывает отличия. Осознанное изменение требует `--force`. Резервная копия рабочего конфига лежит в `/root/awg0.conf.bak-*`; `apply` после синхронизации не запускался, потому что расхождений нет.
 
 ## 5. Транспорт
 
@@ -192,6 +190,8 @@ systemctl restart quic-relay tls-relay
 ```
 
 Перезапуск кратковременно разрывает пользовательские подключения.
+
+20.11.2026 лимит 11 выкачен на VPS: оба бинарника пересобраны, службы перезапущены, handshake'и пользователей восстановились. Резервные копии предыдущих бинарников лежат в `/usr/local/bin/*.bak-*`.
 
 ## 6. Android
 
@@ -373,6 +373,9 @@ sudo apt-get install -y libegl1 libxkbcommon0
 Последовательность последних коммитов:
 
 ```text
+36f38ae server: sync vpn-admin with running config and guard apply
+5418f11 relay: raise simultaneous session limit to 11
+acbc8d2 docs: add project handoff
 9d96a6a android: reduce stalled connection timeout
 878c878 server: document public IPv6 connectivity
 fcd1d58 server: allow five simultaneous users
@@ -450,3 +453,5 @@ curl --fail --location \
    - восстанавливаются ли маршруты и DNS после отключения.
 
 Если возникает ошибка, сначала получить её точный текст, затем проверить серверные handshake/counters. Не считать desktop-подключение полностью готовым только по успешной сборке и запуску интерфейса.
+
+Управление сервером через `vpn-admin` синхронизировано с рабочим конфигом 20.11.2026; `vpn-admin check` проходит. Перед любым `apply` всё равно сначала запускать `check` и помнить про защиту от перезаписи.
