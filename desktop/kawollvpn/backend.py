@@ -85,10 +85,14 @@ class VpnBackend:
         allowed = resolve_routes(settings["rules"])
         ipv4 = ipaddress.ip_interface(profile.address)
         ipv6 = "fd00:77::" + str(ipv4.ip).replace(".", ":") + "/128"
+        dns = ("DNS = 1.1.1.1, 1.0.0.1" if sys.platform == "win32" else
+               "PostUp = resolvectl dns %i 1.1.1.1 1.0.0.1\n"
+               "PostUp = resolvectl domain %i '~.'\n"
+               "PostDown = resolvectl revert %i")
         text = f"""[Interface]
 PrivateKey = {profile.private_key}
 Address = {profile.address}, {ipv6}
-DNS = 1.1.1.1, 1.0.0.1
+{dns}
 MTU = 1280
 Jc = 4
 Jmin = 8

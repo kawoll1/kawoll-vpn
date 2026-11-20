@@ -5,10 +5,10 @@
 ## Требования
 
 - Windows 10/11: установленный [AmneziaWG для Windows](https://github.com/amnezia-vpn/amneziawg-windows-client/releases). Приложение запрашивает права администратора для управления туннельной службой.
-- Linux Mint: пакеты `amneziawg`, `amneziawg-tools`, `openresolv` и `policykit-1`.
+- Linux Mint: пакеты `amneziawg`, `amneziawg-tools` и `policykit-1`; DNS настраивается через уже установленный `systemd-resolved` (`resolvectl`), поэтому `openresolv` не требуется.
 
 ```bash
-sudo apt install openresolv policykit-1
+sudo apt install policykit-1
 ```
 
 Если AmneziaWG отсутствует в репозитории, установите его из официального PPA `ppa:amnezia/ppa`, затем установите `amneziawg` и `amneziawg-tools`.
@@ -26,15 +26,16 @@ sudo apt install openresolv policykit-1
 
 ## Сборка
 
-GitHub Actions собирает исполняемые файлы и транспортные модули для Windows и Linux. Локально требуется Go и Python 3.12:
+Для обычного использования сборка не нужна: скачайте готовый файл из релиза. Эти команды предназначены только для разработки из клонированного репозитория. GitHub Actions собирает исполняемые файлы и транспортные модули для Windows и Linux. Локально требуется Go и Python 3.12:
 
 ```bash
 cd desktop
-python3 -m pip install -r requirements-build.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-build.txt
 mkdir -p bin
 go -C ../quic-transport build -trimpath -o bin/quic-relay-client ./cmd/quic-relay-client
 go -C ../quic-transport build -trimpath -o bin/tls-relay-client ./cmd/tls-relay-client
-pyinstaller --clean --noconfirm kawollvpn.spec
+.venv/bin/pyinstaller --clean --noconfirm kawollvpn.spec
 ```
 
 Результат: `dist/KawollVPN` (`KawollVPN.exe` в Windows).
