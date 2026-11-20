@@ -122,7 +122,7 @@ systemctl status awg-quick@awg0 quic-relay tls-relay
 
 ## 4. Пользователи
 
-На сервере сейчас шесть peer:
+На сервере сейчас семь peer:
 
 | Устройство | IPv4 | IPv6 |
 |---|---|---|
@@ -132,6 +132,7 @@ systemctl status awg-quick@awg0 quic-relay tls-relay
 | Четвёртый Android | `10.77.0.5/32` | `fd00:77::10:77:0:5/128` |
 | Пятый пользователь | `10.77.0.6/32` | `fd00:77::10:77:0:6/128` |
 | Linux Mint ПК | `10.77.0.7/32` | `fd00:77::10:77:0:7/128` |
+| `user7` | `10.77.0.8/32` | `fd00:77::10:77:0:8/128` |
 
 Публичные ключи находятся в issue #24, #25, #26 и в сообщении пользователя для Linux. Закрытые ключи никогда не должны покидать устройства.
 
@@ -145,8 +146,8 @@ systemctl status awg-quick@awg0 quic-relay tls-relay
 
 20.11.2026 состояние `vpn-admin` синхронизировано с рабочим конфигом:
 
-- создан `/etc/amnezia/protocol-vpn/server.env` с фактическими параметрами (`awg0`, порт `51821`, `10.77.0.1/24`, `fd00:77::1/64`, MTU `1280`, WAN `enp0s3`, `AWG_MAX_PEERS=6`);
-- `vpn-admin import` построил `peers.json` из `awg0.conf`: шесть peer, IPv4 и IPv6, имена `peer-2`, `peer-3`, `user3`, `user4`, `user5`, `user6-linux`;
+- создан `/etc/amnezia/protocol-vpn/server.env` с фактическими параметрами (`awg0`, порт `51821`, `10.77.0.1/24`, `fd00:77::1/64`, MTU `1280`, WAN `enp0s3`, `AWG_MAX_PEERS=11`);
+- `vpn-admin import` построил `peers.json` из `awg0.conf`: изначально шесть peer, IPv4 и IPv6, имена `peer-2`, `peer-3`, `user3`, `user4`, `user5`, `user6-linux`; позже добавлен `user7` (`10.77.0.8`);
 - `vpn-admin check` проходит без расхождений, то есть генератор воспроизводит рабочий конфиг.
 
 Генератор исправлен: `S3 = 0`, `S4 = 0`, `ContentPaddingAddition = 0`, `RandomTrailers = off`, IPv6-адреса peer сохраняются, `HeaderProtectionKey` серверу не добавляется (в рабочем конфиге его нет).
