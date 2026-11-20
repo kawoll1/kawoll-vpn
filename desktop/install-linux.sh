@@ -66,7 +66,13 @@ if [[ $UNINSTALL -eq 1 ]]; then
 fi
 
 if [[ -z $BINARY ]]; then
-    BINARY="$SCRIPT_DIR/dist/KawollVPN"
+    if [[ -x "$SCRIPT_DIR/dist/KawollVPN" ]]; then
+        BINARY="$SCRIPT_DIR/dist/KawollVPN"
+    elif [[ -x "$SCRIPT_DIR/KawollVPN" ]]; then
+        BINARY="$SCRIPT_DIR/KawollVPN"
+    else
+        BINARY="$SCRIPT_DIR/dist/KawollVPN"
+    fi
 fi
 
 if [[ ! -x $BINARY ]]; then

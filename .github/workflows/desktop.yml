@@ -101,7 +101,10 @@ jobs:
           cp install-linux.sh kawollvpn.svg kawollvpn.desktop.in package/
           chmod +x package/install-linux.sh
           tar -C package -czf dist/KawollVPN-linux.tar.gz .
-          PREFIX="$RUNNER_TEMP/prefix" ./install-linux.sh
+          rm -rf "$RUNNER_TEMP/package-check"
+          mkdir -p "$RUNNER_TEMP/package-check"
+          tar -C "$RUNNER_TEMP/package-check" -xzf dist/KawollVPN-linux.tar.gz
+          PREFIX="$RUNNER_TEMP/prefix" "$RUNNER_TEMP/package-check/install-linux.sh"
           desktop-file-validate "$RUNNER_TEMP/prefix/share/applications/kawollvpn.desktop"
       - name: Проверить запуск Windows-приложения
         if: runner.os == 'Windows'
