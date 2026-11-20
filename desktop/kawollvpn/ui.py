@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
@@ -231,9 +232,18 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def resource_path(name):
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / name
+
+
 def run():
     app = QApplication(sys.argv)
     app.setApplicationName("kawollVPN")
+    app.setDesktopFileName("kawollvpn")
+    icon_path = resource_path("kawollvpn.svg")
+    if icon_path.is_file():
+        app.setWindowIcon(QIcon(str(icon_path)))
     window = MainWindow()
     window.show()
     return app.exec()

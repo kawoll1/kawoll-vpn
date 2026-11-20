@@ -39,3 +39,26 @@ go -C ../quic-transport build -trimpath -o bin/tls-relay-client ./cmd/tls-relay-
 ```
 
 Результат: `dist/KawollVPN` (`KawollVPN.exe` в Windows).
+
+## Linux: запуск как отдельное приложение
+
+Скопируйте исполняемый файл и файлы установки из релиза (`KawollVPN-linux.tar.gz`) в один каталог, затем выполните:
+
+```bash
+tar -xzf KawollVPN-linux.tar.gz
+./install-linux.sh
+```
+
+Скрипт установит приложение в `~/.local/bin/KawollVPN`, иконку и ярлык `.desktop` с `Terminal=false`. После этого kawollVPN запускается из меню приложений как обычная программа, без окна терминала. Системная установка:
+
+```bash
+sudo PREFIX=/usr/local ./install-linux.sh
+```
+
+Удаление:
+
+```bash
+./install-linux.sh --uninstall
+```
+
+Если сборка лежит в другом месте, путь к ней можно передать аргументом: `./install-linux.sh /путь/к/KawollVPN`.

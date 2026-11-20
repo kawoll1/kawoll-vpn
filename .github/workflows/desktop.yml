@@ -76,9 +76,56 @@ jobs:
       - name: Собрать приложение
         working-directory: desktop
         run: pyinstaller --clean --noconfirm kawollvpn.spec
+      - name: Проверить запуск Linux-приложения
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        shell: bash
+        run: |
+          config="$(mktemp -d)"
+          set +e
+          timeout 10 env QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$config" ./dist/KawollVPN
+          code=$?
+          set -e
+          if [[ $code -ne 0 && $code -ne 124 ]]; then
+            echo "Приложение завершилось с кодом $code" >&2
+            exit $code
+          fi
+          echo "Linux-приложение запускается"
+      - name: Собрать Linux-пакет
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        shell: bash
+        run: |
+          mkdir -p package
+          cp dist/KawollVPN package/
+          cp install-linux.sh kawollvpn.svg kawollvpn.desktop.in package/
+          chmod +x package/install-linux.sh
+          tar -C package -czf dist/KawollVPN-linux.tar.gz .
+          PREFIX="$RUNNER_TEMP/prefix" ./install-linux.sh
+          desktop-file-validate "$RUNNER_TEMP/prefix/share/applications/kawollvpn.desktop"
+      - name: Проверить запуск Windows-приложения
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $process = Start-Process -FilePath ".\dist\KawollVPN.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($process.HasExited) {
+            throw "Приложение завершилось с кодом $($process.ExitCode)"
+          }
+          Stop-Process -Id $process.Id -Force
+          Write-Host "Windows-приложение запускается"
       - name: Сохранить приложение
         uses: actions/upload-artifact@v4
         with:
           name: KawollVPN-${{ runner.os }}
           path: desktop/dist/KawollVPN${{ matrix.suffix }}
+          retention-days: 7
+      - name: Сохранить Linux-пакет
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: KawollVPN-Linux-package
+          path: desktop/dist/KawollVPN-linux.tar.gz
           retention-days: 7

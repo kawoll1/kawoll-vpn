@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=kawollVPN
+GenericName=VPN client
+Comment=Частный VPN на AmneziaWG
+Exec=@EXEC@
+Icon=@ICON@
+Terminal=false
+Categories=Network;
+Keywords=vpn;amneziawg;kawoll;
+StartupNotify=true
+StartupWMClass=kawollVPN

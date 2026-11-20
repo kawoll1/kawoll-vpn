@@ -10,7 +10,7 @@ a = Analysis(
     ["main.py"],
     pathex=["."],
     binaries=binaries,
-    datas=[],
+    datas=[("kawollvpn.svg", ".")],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
