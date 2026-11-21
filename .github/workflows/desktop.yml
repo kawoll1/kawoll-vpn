@@ -66,6 +66,14 @@ jobs:
           from kawollvpn.ui import MainWindow
           profile = Profile.generate()
           assert len(profile.public_key()) == 44
+          profile.address = '10.77.0.9/32'
+          profile.server_key = profile.public_key()
+          profile.header_key = profile.public_key()
+          profile.transport_path = '/test'
+          native = profile.native_config()
+          assert 'Endpoint = vvv.kawoll.pro:51821' in native
+          assert 'HeaderProtectionKey' not in native
+          assert 'fd00:77::10:77:0:9/128' in native
           assert '1.1.1.1/32' in resolve_routes('example.com')
           app = QApplication([])
           window = MainWindow()

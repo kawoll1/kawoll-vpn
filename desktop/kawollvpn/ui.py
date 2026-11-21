@@ -117,7 +117,9 @@ class MainWindow(QMainWindow):
         import_button.clicked.connect(self.import_profile)
         export = QPushButton("Экспорт")
         export.clicked.connect(self.export_profile)
-        for button in (save, import_button, export):
+        native = QPushButton("Экспорт .conf")
+        native.clicked.connect(self.export_native)
+        for button in (save, import_button, export, native):
             buttons.addWidget(button)
         root.addLayout(buttons)
         self.setCentralWidget(central)
@@ -225,6 +227,26 @@ class MainWindow(QMainWindow):
         if filename:
             Path(filename).write_text(json.dumps(self.profile.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
             self.status.setText("Профиль экспортирован")
+
+    def export_native(self):
+        if not self.save():
+            return
+        answer = QMessageBox.warning(
+            self, "Закрытый ключ",
+            "Файл .conf содержит закрытый ключ и подключается к серверу напрямую, "
+            "без QUIC/TLS-транспорта. Передавайте его только владельцу устройства.",
+            QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel,
+        )
+        if answer != QMessageBox.Ok:
+            return
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт конфигурации AmneziaWG",
+            str(Path.home() / f"kawoll-{self.profile.address.split('/')[0].replace('.', '-')}.conf"),
+            "AmneziaWG (*.conf)",
+        )
+        if filename:
+            Path(filename).write_text(self.profile.native_config(), encoding="utf-8")
+            self.status.setText("Конфигурация AmneziaWG экспортирована")
 
     def closeEvent(self, event):
         if self.connected:
