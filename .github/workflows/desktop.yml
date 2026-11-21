@@ -59,9 +59,10 @@ jobs:
         run: |
           python - <<'PY'
           import os
+          import sys
           os.environ['QT_QPA_PLATFORM'] = 'offscreen'
           from kawollvpn.profile import Profile
-          from kawollvpn.backend import resolve_routes
+          from kawollvpn.backend import resolve_routes, relay_endpoint_routes
           from PySide6.QtWidgets import QApplication
           from kawollvpn.ui import MainWindow
           profile = Profile.generate()
@@ -75,6 +76,9 @@ jobs:
           assert 'HeaderProtectionKey' not in native
           assert 'fd00:77::10:77:0:9/128' in native
           assert '1.1.1.1/32' in resolve_routes('example.com')
+          if sys.platform != 'win32':
+              routes = relay_endpoint_routes('vvv.kawoll.pro')
+              assert routes and all('PreUp = ip route replace' in line or 'PreDown = ip route del' in line for line in routes)
           app = QApplication([])
           window = MainWindow()
           assert window.windowTitle() == 'kawollVPN'

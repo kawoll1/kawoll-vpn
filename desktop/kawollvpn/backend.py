@@ -89,6 +89,11 @@ class VpnBackend:
                "PostUp = resolvectl dns %i 1.1.1.1 1.0.0.1\n"
                "PostUp = resolvectl domain %i '~.'\n"
                "PostDown = resolvectl revert %i")
+        # Relay-клиент ходит к серверу по физическому интерфейсу. После поднятия
+        # туннеля маршрут по умолчанию уводит его пакеты в туннель, и получается
+        # петля: handshake проходит, данные — нет. Более specific /32 через
+        # физический шлюз оставляет трафик relay снаружи туннеля.
+        bypass = "\n".join(relay_endpoint_routes(profile.server_host)) if sys.platform != "win32" else ""
         # На Linux установленный модуль AmneziaWG отвергает HeaderProtectionKey
         # при awg setconf (Invalid argument), поэтому серверный профиль его не содержит.
         header = f"HeaderProtectionKey = {profile.header_key}\n" if sys.platform == "win32" else ""
@@ -96,6 +101,7 @@ class VpnBackend:
 PrivateKey = {profile.private_key}
 Address = {profile.address}, {ipv6}
 {dns}
+{bypass}
 MTU = 1280
 Jc = 4
 Jmin = 8
@@ -149,6 +155,54 @@ def run(command, timeout):
 def clean_error(result):
     text = (result.stderr or result.stdout or "Ошибка запуска AmneziaWG").strip()
     return text[-1500:]
+
+
+def default_gateway(family):
+    command = ["ip", "-6", "route", "show", "default"] if family == socket.AF_INET6 else \
+        ["ip", "route", "show", "default"]
+    try:
+        output = subprocess.run(command, capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in output.splitlines():
+        parts = line.split()
+        if "via" in parts and "dev" in parts:
+            return parts[parts.index("via") + 1], parts[parts.index("dev") + 1]
+    return None
+
+
+def relay_endpoint_routes(host):
+    """Маршруты к серверу через физический шлюз.
+
+    Нужны, чтобы relay-клиент не уходил в собственный туннель после того, как
+    awg-quick добавит маршрут по умолчанию через awg0.
+    """
+    try:
+        addresses = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_DGRAM)
+    except socket.gaierror:
+        return []
+    lines = []
+    seen = set()
+    for family, _, _, _, sockaddr in addresses:
+        try:
+            address = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            continue
+        if address.is_loopback or address.is_link_local or address.is_unspecified:
+            continue
+        gateway = default_gateway(family)
+        if gateway is None:
+            continue
+        via, device = gateway
+        key = (str(address), via, device)
+        if key in seen:
+            continue
+        seen.add(key)
+        command = "ip -6 route" if family == socket.AF_INET6 else "ip route"
+        prefix = 128 if family == socket.AF_INET6 else 32
+        lines.append(f"PreUp = {command} replace {address}/{prefix} via {via} dev {device}")
+        lines.append(f"PreDown = {command} del {address}/{prefix} via {via} dev {device} || true")
+    return lines
 
 
 def resolve_routes(rules):
