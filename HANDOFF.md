@@ -295,7 +295,8 @@ desktop/
 - экспорт с предупреждением о закрытом ключе;
 - Windows DPAPI;
 - Linux-файл профиля с правами `0600`, каталог `0700`;
-- запуск Linux-клиента из меню приложений без терминала (`.desktop`, иконка, `Terminal=false`).
+- запуск Linux-клиента из меню приложений без терминала (`.desktop`, иконка, `Terminal=false`);
+- на Linux `HeaderProtectionKey` не записывается в конфиг: установленный модуль AmneziaWG отвергает его при `awg setconf` с ошибкой `Invalid argument`; серверная конфигурация его тоже не использует.
 
 Windows использует официальную туннельную службу AmneziaWG:
 
@@ -320,21 +321,21 @@ resolvectl/systemd-resolved для DNS
 Windows:
 
 ```text
-0.8.2
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Windows.exe
+0.8.3
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Windows.exe
 ```
 
 Linux (приложение + установка в меню):
 
 ```text
-0.8.2
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Linux.tar.gz
+0.8.3
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Linux.tar.gz
 ```
 
 Linux-бинарник отдельно:
 
 ```text
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-Linux
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Linux
 ```
 
 Контрольные суммы: `SHA256SUMS` в том же релизе.
@@ -342,7 +343,7 @@ https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.2/KawollVPN-0.8.2-L
 Установка Linux:
 
 ```bash
-tar -xzf KawollVPN-0.8.2-Linux.tar.gz
+tar -xzf KawollVPN-0.8.3-Linux.tar.gz
 ./install-linux.sh
 ```
 
@@ -411,7 +412,8 @@ dd40bc9 desktop: use systemd-resolved on Linux
 - `v0.7.3` — исправление IPv6 Android;
 - `v0.8.0` — первые Windows/Linux-клиенты;
 - `v0.8.1` — DNS через `resolvectl` на Linux;
-- `v0.8.2` — установка Linux-клиента в меню приложений, запуск без терминала; проверка запуска Windows-приложения в CI.
+- `v0.8.2` — установка Linux-клиента в меню приложений, запуск без терминала; проверка запуска Windows-приложения в CI;
+- `v0.8.3` — исправлено Linux-подключение: `HeaderProtectionKey` не записывается, иначе `awg setconf` возвращает `Invalid argument`.
 
 Перед завершением изменений проверять:
 
