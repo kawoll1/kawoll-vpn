@@ -335,21 +335,21 @@ Windows приоритетен. Режим «только выбранные п�
 Windows:
 
 ```text
-0.8.3
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Windows.exe
+0.8.4
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.4/KawollVPN-0.8.4-Windows.exe
 ```
 
 Linux (приложение + установка в меню):
 
 ```text
-0.8.3
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Linux.tar.gz
+0.8.4
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.4/KawollVPN-0.8.4-Linux.tar.gz
 ```
 
 Linux-бинарник отдельно:
 
 ```text
-https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-Linux
+https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.4/KawollVPN-0.8.4-Linux
 ```
 
 Контрольные суммы: `SHA256SUMS` в том же релизе.
@@ -357,7 +357,7 @@ https://github.com/kawoll1/kawoll-vpn/releases/download/v0.8.3/KawollVPN-0.8.3-L
 Установка Linux:
 
 ```bash
-tar -xzf KawollVPN-0.8.3-Linux.tar.gz
+tar -xzf KawollVPN-0.8.4-Linux.tar.gz
 ./install-linux.sh
 ```
 
@@ -366,8 +366,8 @@ tar -xzf KawollVPN-0.8.3-Linux.tar.gz
 Запуск Linux:
 
 ```bash
-chmod +x KawollVPN-0.8.1-Linux
-./KawollVPN-0.8.1-Linux
+chmod +x KawollVPN-0.8.4-Linux
+./KawollVPN-0.8.4-Linux
 ```
 
 Установка зависимостей Mint:
@@ -427,7 +427,8 @@ dd40bc9 desktop: use systemd-resolved on Linux
 - `v0.8.0` — первые Windows/Linux-клиенты;
 - `v0.8.1` — DNS через `resolvectl` на Linux;
 - `v0.8.2` — установка Linux-клиента в меню приложений, запуск без терминала; проверка запуска Windows-приложения в CI;
-- `v0.8.3` — исправлено Linux-подключение: `HeaderProtectionKey` не записывается, иначе `awg setconf` возвращает `Invalid argument`.
+- `v0.8.3` — исправлено Linux-подключение: `HeaderProtectionKey` не записывается, иначе `awg setconf` возвращает `Invalid argument`;
+- `v0.8.4` — экспорт `.conf` AmneziaWG для клиентов с раздельным туннелированием по приложениям.
 
 Перед завершением изменений проверять:
 
@@ -477,7 +478,7 @@ curl --fail --location \
 ## 10. Что сейчас важно проверить
 
 1. Пользователь устанавливает зависимости AmneziaWG на Linux Mint.
-2. Запускает `KawollVPN-0.8.1-Linux`.
+2. Запускает `KawollVPN-0.8.4-Linux`.
 3. Вводит параметры сервера и адрес `10.77.0.7/32`.
 4. Нажимает «Сохранить» и «Подключить».
 5. Нужно проверить:
