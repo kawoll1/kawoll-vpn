@@ -89,6 +89,9 @@ class VpnBackend:
                "PostUp = resolvectl dns %i 1.1.1.1 1.0.0.1\n"
                "PostUp = resolvectl domain %i '~.'\n"
                "PostDown = resolvectl revert %i")
+        # На Linux установленный модуль AmneziaWG отвергает HeaderProtectionKey
+        # при awg setconf (Invalid argument), поэтому серверный профиль его не содержит.
+        header = f"HeaderProtectionKey = {profile.header_key}\n" if sys.platform == "win32" else ""
         text = f"""[Interface]
 PrivateKey = {profile.private_key}
 Address = {profile.address}, {ipv6}
@@ -105,8 +108,7 @@ H1 = 1
 H2 = 2
 H3 = 3
 H4 = 4
-HeaderProtectionKey = {profile.header_key}
-
+{header}
 [Peer]
 PublicKey = {profile.server_key}
 Endpoint = 127.0.0.1:51820
