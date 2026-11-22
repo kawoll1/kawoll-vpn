@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Ограниченный помощник для запуска и остановки туннеля kawollVPN.
+
+Запускается от root через sudo без пароля (см. kawoll-tunnel.sudoers).
+Приложение передаёт сюда путь к своему конфигу AmneziaWG, поэтому помощник
+обязан проверить содержимое: конфиг принадлежит пользователю, а значит любой
+процесс пользователя может его изменить. Без проверки строка PostUp
+превратила бы NOPASSWD-правило в полный root.
+
+Проверка fail-closed: неизвестная секция, неизвестный ключ или значение вне
+шаблона — отказ. Проверенный текст копируется в root-only файл, и awg-quick
+работает уже с копией (защита от подмены между проверкой и запуском).
+"""
+
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+AWG_QUICK = "/usr/bin/awg-quick"
+TUNNEL_ADDRESS = ipaddress.ip_network("10.77.0.0/24")
+TUNNEL_ADDRESS6 = ipaddress.ip_network("fd00:77::/64")
+MAX_SIZE = 64 * 1024
+
+KEY = re.compile(r"^[A-Za-z0-9+/]{43}=$")
+INT = re.compile(r"^\d{1,10}$")
+IFACE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
+HOST = re.compile(r"^[0-9a-fA-F:.]{2,45}$")
+
+POST_UP = {
+    "resolvectl dns %i 1.1.1.1 1.0.0.1",
+    "resolvectl domain %i '~.'",
+    "resolvectl revert %i",
+    "command -v ufw >/dev/null 2>&1 && ufw --force allow in on %i >/dev/null 2>&1 || true",
+}
+ROUTE = re.compile(
+    r"^ip(?P<six> -6)? route (?P<action>replace|delete|del) (?P<cidr>\S+) "
+    r"via (?P<via>\S+) dev (?P<dev>[A-Za-z0-9_.-]{1,15})( \|\| true)?$"
+)
+
+INTERFACE_KEYS = {
+    "PrivateKey", "Address", "DNS", "MTU", "PostUp", "PostDown", "PreUp", "PreDown",
+    "Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4",
+}
+PEER_KEYS = {"PublicKey", "Endpoint", "AllowedIPs", "PersistentKeepalive"}
+
+
+def fail(message):
+    print(f"kawoll-tunnel: {message}", file=sys.stderr)
+    return 1
+
+
+def check_cidrs(value, interface):
+    for item in value.split(","):
+        item = item.strip()
+        if not item:
+            return False
+        try:
+            network = ipaddress.ip_network(item, strict=False)
+        except ValueError:
+            return False
+        if interface:
+            pool = TUNNEL_ADDRESS6 if network.version == 6 else TUNNEL_ADDRESS
+            if not network.subnet_of(pool) or network.prefixlen not in (32, 128):
+                return False
+    return True
+
+
+def check_pre_post(value):
+    if value in POST_UP:
+        return True
+    match = ROUTE.match(value)
+    if not match:
+        return False
+    try:
+        cidr = ipaddress.ip_network(match.group("cidr"), strict=False)
+        via = ipaddress.ip_address(match.group("via"))
+    except ValueError:
+        return False
+    if cidr.version != via.version:
+        return False
+    if bool(match.group("six")) != (cidr.version == 6):
+        return False
+    # Маршрут задаётся только к конкретному адресу сервера, не по умолчанию.
+    return cidr.prefixlen in (32, 128) and not via.is_unspecified
+
+
+def validate(text):
+    section = None
+    seen_peer = False
+    lines = text.replace("\r\n", "\n").split("\n")
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith(";"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            name = line[1:-1].strip().lower()
+            if name not in ("interface", "peer"):
+                return f"неизвестная секция {line}"
+            if name == "peer":
+                if section != "interface" or seen_peer:
+                    return "секция [Peer] должна быть одна и после [Interface]"
+                seen_peer = True
+            section = name
+            continue
+        if "=" not in line:
+            return f"строка без '=': {line[:60]}"
+        key, value = (part.strip() for part in line.split("=", 1))
+        if section == "interface":
+            if key not in INTERFACE_KEYS:
+                return f"ключ {key} не разрешён в [Interface]"
+            if key == "PrivateKey" and not KEY.match(value):
+                return "некорректный PrivateKey"
+            if key == "Address" and not check_cidrs(value, True):
+                return "Address вне диапазона туннеля"
+            if key == "DNS" and value != "1.1.1.1, 1.0.0.1":
+                return "DNS должен быть 1.1.1.1, 1.0.0.1"
+            if key == "MTU" and not (INT.match(value) and 576 <= int(value) <= 1420):
+                return "MTU вне диапазона 576..1420"
+            if key in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
+                if not (INT.match(value) and int(value) <= 2 ** 31):
+                    return f"некорректное значение {key}"
+            if key in ("PostUp", "PostDown", "PreUp", "PreDown") and not check_pre_post(value):
+                return f"команда {key} не разрешена"
+        elif section == "peer":
+            if key not in PEER_KEYS:
+                return f"ключ {key} не разрешён в [Peer]"
+            if key == "PublicKey" and not KEY.match(value):
+                return "некорректный PublicKey"
+            if key == "Endpoint" and value != "127.0.0.1:51820":
+                return "Endpoint должен быть 127.0.0.1:51820"
+            if key == "AllowedIPs" and not check_cidrs(value, False):
+                return "некорректный AllowedIPs"
+            if key == "PersistentKeepalive" and not (INT.match(value) and int(value) <= 65535):
+                return "некорректный PersistentKeepalive"
+        else:
+            return "строка вне секции"
+    if section != "peer":
+        return "нет секции [Peer]"
+    return None
+
+
+def main(argv):
+    if len(argv) != 3 or argv[1] not in ("up", "down"):
+        print("usage: kawoll-tunnel up|down CONFIG", file=sys.stderr)
+        return 2
+    action, name = argv[1], argv[2]
+
+    if os.geteuid() != 0:
+        return fail("нужны права root (запускайте через sudo)")
+    if not os.path.isfile(AWG_QUICK):
+        return fail(f"не найден {AWG_QUICK}")
+
+    source = Path(name)
+    try:
+        stat = source.stat()
+        text = source.read_text(encoding="utf-8")
+    except OSError as error:
+        return fail(f"не удалось прочитать {source}: {error}")
+
+    uid = int(os.environ.get("SUDO_UID", "-1"))
+    if uid >= 0 and stat.st_uid != uid:
+        return fail("конфиг должен принадлежать вызывающему пользователю")
+    if stat.st_mode & 0o022:
+        return fail("конфиг не должен быть доступен на запись группе и остальным")
+    if stat.st_size > MAX_SIZE:
+        return fail("конфиг слишком большой")
+
+    error = validate(text)
+    if error:
+        return fail(f"конфиг отклонён: {error}")
+
+    with tempfile.NamedTemporaryFile("w", prefix="kawoll-", suffix=".conf",
+                                     dir="/run", delete=False) as handle:
+        handle.write(text)
+        temporary = handle.name
+    lock = None
+    try:
+        os.chmod(temporary, 0o600)
+        # awg-quick определяет интерфейс по имени файла, поэтому имя должно
+        # совпадать с исходным.
+        target = Path("/run") / source.name
+        os.replace(temporary, target)
+        temporary = str(target)
+        # Один туннель за раз: параллельный запуск не должен перетирать конфиг.
+        import fcntl
+        lock = open("/run/kawoll-tunnel.lock", "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        result = subprocess.run([AWG_QUICK, action, temporary])
+        return result.returncode
+    finally:
+        if lock is not None:
+            lock.close()
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

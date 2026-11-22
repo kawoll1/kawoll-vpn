@@ -5,18 +5,58 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 BINARY=""
 UNINSTALL=0
+PASSWORDLESS=0
 
 usage() {
     cat <<'EOF'
 Установка kawollVPN в меню приложений Linux.
 
 Использование:
-  ./install-linux.sh [--prefix КАТАЛОГ] [--uninstall] [ПУТЬ_К_KAWOLLVPN]
+  ./install-linux.sh [--prefix КАТАЛОГ] [--passwordless] [--uninstall] [ПУТЬ_К_KAWOLLVPN]
 
 Без аргументов берётся dist/KawollVPN рядом со скриптом.
 По умолчанию устанавливается в ~/.local; для системной установки:
   sudo PREFIX=/usr/local ./install-linux.sh
+
+--passwordless ставит помощник /usr/local/libexec/kawoll-tunnel и правило
+sudo, чтобы подключение и отключение не спрашивали пароль. Помощник проверяет
+конфиг по шаблону, поэтому право на запуск не даёт полного доступа к root.
 EOF
+}
+
+install_sudo_helper() {
+    local helper="$SCRIPT_DIR/linux/kawoll-tunnel"
+    if [[ ! -f $helper ]]; then
+        echo "Не найден помощник: $helper" >&2
+        return 1
+    fi
+    local target_user="${SUDO_USER:-$USER}"
+    if [[ $target_user == root ]]; then
+        echo "Запустите от обычного пользователя, а не от root" >&2
+        return 1
+    fi
+    if ! command -v sudo >/dev/null 2>&1; then
+        echo "Для --passwordless нужен sudo" >&2
+        return 1
+    fi
+    sudo install -Dm755 "$helper" "$HELPER_PATH"
+    local rule
+    rule="$(mktemp)"
+    {
+        echo "# Установлено kawollVPN: запуск и остановка туннеля без пароля."
+        echo "Cmnd_Alias KAWOL_TUNNEL = $HELPER_PATH up *, $HELPER_PATH down *"
+        echo "$target_user ALL=(root) NOPASSWD: KAWOL_TUNNEL"
+    } > "$rule"
+    sudo install -Dm440 "$rule" "$SUDOERS_PATH"
+    rm -f "$rule"
+    if command -v visudo >/dev/null 2>&1; then
+        sudo visudo -cf "$SUDOERS_PATH" || {
+            sudo rm -f "$SUDOERS_PATH"
+            echo "Правило sudo отклонено проверкой" >&2
+            return 1
+        }
+    fi
+    echo "Подключение без пароля включено для пользователя $target_user."
 }
 
 while [[ $# -gt 0 ]]; do
@@ -34,6 +74,10 @@ while [[ $# -gt 0 ]]; do
             UNINSTALL=1
             shift
             ;;
+        --passwordless)
+            PASSWORDLESS=1
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -48,6 +92,8 @@ done
 BIN_PATH="$PREFIX/bin/KawollVPN"
 ICON_PATH="$PREFIX/share/icons/hicolor/scalable/apps/kawollvpn.svg"
 DESKTOP_PATH="$PREFIX/share/applications/kawollvpn.desktop"
+HELPER_PATH="/usr/local/libexec/kawoll-tunnel"
+SUDOERS_PATH="/etc/sudoers.d/kawoll-tunnel"
 
 refresh_caches() {
     if command -v update-desktop-database >/dev/null 2>&1; then
@@ -60,6 +106,9 @@ refresh_caches() {
 
 if [[ $UNINSTALL -eq 1 ]]; then
     rm -f "$BIN_PATH" "$ICON_PATH" "$DESKTOP_PATH"
+    if [[ -f $SUDOERS_PATH ]]; then
+        sudo rm -f "$SUDOERS_PATH" "$HELPER_PATH"
+    fi
     refresh_caches
     echo "kawollVPN удалён из $PREFIX"
     exit 0
@@ -110,6 +159,10 @@ if command -v desktop-file-validate >/dev/null 2>&1; then
 fi
 
 refresh_caches
+
+if [[ $PASSWORDLESS -eq 1 ]]; then
+    install_sudo_helper
+fi
 
 echo "Установлено:"
 echo "  приложение: $BIN_PATH"

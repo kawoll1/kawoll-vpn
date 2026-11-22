@@ -15,6 +15,7 @@ class VpnBackend:
     def __init__(self, directory):
         self.directory = Path(directory)
         self.relay = None
+        self._relay_log = None
         self.kind = None
         self.active = False
         self.config_path = self.directory / "kawoll.conf"
@@ -23,17 +24,29 @@ class VpnBackend:
         self.disconnect()
         executable = bundled_binary("quic-relay-client" if kind == "quic" else "tls-relay-client")
         port = profile.quic_port if kind == "quic" else profile.tls_port
+        log_path = self.directory / "relay.log"
+        self._relay_log = open(log_path, "w", encoding="utf-8", errors="replace")
         self.relay = subprocess.Popen(
             [str(executable), "-server", f"{profile.server_host}:{port}", "-server-name",
              profile.server_host, "-path", profile.transport_path, "-listen", "127.0.0.1:51820"],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=self._relay_log,
+            text=True,
         )
         self.kind = kind
         time.sleep(0.7)
         if self.relay.poll() is not None:
+            detail = ""
+            try:
+                self._relay_log.flush()
+                detail = log_path.read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                detail = ""
             self.stop_relay()
-            raise RuntimeError(f"{kind.upper()}-транспорт не запустился. Проверьте параметры и сеть")
+            message = f"{kind.upper()}-транспорт не запустился."
+            if detail:
+                message += " " + detail.splitlines()[-1][:300]
+            raise RuntimeError(message)
         try:
             self.active = True
             self.start_tunnel(profile)
@@ -47,13 +60,7 @@ class VpnBackend:
             executable = windows_amneziawg()
             result = run([str(executable), "/installtunnelservice", str(self.config_path)], 45)
         else:
-            executable = shutil.which("awg-quick")
-            if not executable:
-                raise RuntimeError("Установите пакеты amneziawg и amneziawg-tools")
-            elevation = shutil.which("pkexec")
-            if not elevation:
-                raise RuntimeError("Для запуска VPN требуется pkexec")
-            result = run([elevation, executable, "up", str(self.config_path)], 60)
+            result = run(tunnel_command("up", self.config_path), 90)
         if result.returncode:
             raise RuntimeError(clean_error(result))
 
@@ -62,10 +69,8 @@ class VpnBackend:
             executable = windows_amneziawg()
             run([str(executable), "/uninstalltunnelservice", "kawoll"], 45)
         elif self.active:
-            executable = shutil.which("awg-quick")
-            elevation = shutil.which("pkexec")
-            if executable and elevation and self.config_path.exists():
-                run([elevation, executable, "down", str(self.config_path)], 45)
+            if self.config_path.exists():
+                run(tunnel_command("down", self.config_path), 90)
         self.active = False
         self.stop_relay()
 
@@ -78,6 +83,13 @@ class VpnBackend:
                 self.relay.kill()
                 self.relay.wait(timeout=3)
             self.relay = None
+        log = getattr(self, "_relay_log", None)
+        if log is not None:
+            try:
+                log.close()
+            except OSError:
+                pass
+            self._relay_log = None
         self.kind = None
 
     def write_config(self, profile):
@@ -88,6 +100,9 @@ class VpnBackend:
         dns = ("DNS = 1.1.1.1, 1.0.0.1" if sys.platform == "win32" else
                "PostUp = resolvectl dns %i 1.1.1.1 1.0.0.1\n"
                "PostUp = resolvectl domain %i '~.'\n"
+               # UFW по умолчанию блокирует входящие на новый интерфейс, из-за
+               # чего отбрасываются DNS-ответы и данные, пришедшие из туннеля.
+               "PostUp = command -v ufw >/dev/null 2>&1 && ufw --force allow in on %i >/dev/null 2>&1 || true\n"
                "PostDown = resolvectl revert %i")
         # Relay-клиент ходит к серверу по физическому интерфейсу. После поднятия
         # туннеля маршрут по умолчанию уводит его пакеты в туннель, и получается
@@ -145,6 +160,27 @@ def windows_amneziawg():
     if not executable.is_file():
         raise RuntimeError("Установите AmneziaWG для Windows и повторите подключение")
     return executable
+
+
+SUDO_HELPER = Path("/usr/local/libexec/kawoll-tunnel")
+
+
+def tunnel_command(action, config_path):
+    """Команда запуска/остановки туннеля на Linux.
+
+    Если установлен ограниченный помощник kawoll-tunnel (NOPASSWD), он не
+    спрашивает пароль. Иначе используется pkexec с обычным запросом пароля.
+    """
+    sudo = shutil.which("sudo")
+    if sudo and SUDO_HELPER.is_file():
+        return [sudo, "-n", str(SUDO_HELPER), action, str(config_path)]
+    executable = shutil.which("awg-quick")
+    if not executable:
+        raise RuntimeError("Установите пакеты amneziawg и amneziawg-tools")
+    elevation = shutil.which("pkexec")
+    if not elevation:
+        raise RuntimeError("Для запуска VPN требуется pkexec")
+    return [elevation, executable, action, str(config_path)]
 
 
 def run(command, timeout):

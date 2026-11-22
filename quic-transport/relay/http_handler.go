@@ -39,6 +39,9 @@ func (server Server) HTTPHandler() http.Handler {
 			return
 		}
 		defer local.Close()
+		if udp, ok := local.(*net.UDPConn); ok {
+			TuneUDP(udp)
+		}
 		writer.Header().Set("Content-Type", "application/octet-stream")
 		writer.WriteHeader(http.StatusOK)
 		flusher, ok := writer.(http.Flusher)

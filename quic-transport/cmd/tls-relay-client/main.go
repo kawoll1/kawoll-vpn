@@ -47,6 +47,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer local.Close()
+	relay.TuneUDP(local)
 	go func() {
 		<-ctx.Done()
 		local.Close()
