@@ -49,9 +49,10 @@ jobs:
           go build -trimpath -o "../desktop/bin/tls-relay-client${{ matrix.suffix }}" ./cmd/tls-relay-client
       - name: Проверить транспортные модули
         shell: bash
+        working-directory: desktop
         run: |
           for name in quic-relay-client tls-relay-client; do
-            output=$("../desktop/bin/$name${{ matrix.suffix }}" -h 2>&1 || true)
+            output=$("bin/$name${{ matrix.suffix }}" -h 2>&1 || true)
             if ! grep -q -- '-path' <<<"$output"; then
               echo "$name не поддерживает -path: авто-режим снова упадёт в TLS" >&2
               exit 1
