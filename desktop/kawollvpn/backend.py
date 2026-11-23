@@ -25,7 +25,14 @@ class VpnBackend:
         executable = bundled_binary("quic-relay-client" if kind == "quic" else "tls-relay-client")
         port = profile.quic_port if kind == "quic" else profile.tls_port
         log_path = self.directory / "relay.log"
-        self._relay_log = open(log_path, "w", encoding="utf-8", errors="replace")
+        try:
+            if log_path.exists() and log_path.stat().st_size > 1_000_000:
+                log_path.replace(log_path.with_suffix(".log.1"))
+        except OSError:
+            pass
+        self._relay_log = open(log_path, "a", encoding="utf-8", errors="replace")
+        self._relay_log.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {kind} {profile.server_host}:{port}\n")
+        self._relay_log.flush()
         self.relay = subprocess.Popen(
             [str(executable), "-server", f"{profile.server_host}:{port}", "-server-name",
              profile.server_host, "-path", profile.transport_path, "-listen", "127.0.0.1:51820"],

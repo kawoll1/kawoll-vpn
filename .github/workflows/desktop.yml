@@ -90,10 +90,12 @@ jobs:
           if sys.platform != 'win32':
               routes = relay_endpoint_routes('vvv.kawoll.pro')
               assert routes and all('PreUp = ip route replace' in line or 'PreDown = ip route del' in line for line in routes)
+              import importlib.machinery
               import importlib.util
-              spec = importlib.util.spec_from_file_location('kawoll_tunnel', 'linux/kawoll-tunnel')
+              loader = importlib.machinery.SourceFileLoader('kawoll_tunnel', 'linux/kawoll-tunnel')
+              spec = importlib.util.spec_from_loader(loader.name, loader)
               helper = importlib.util.module_from_spec(spec)
-              spec.loader.exec_module(helper)
+              loader.exec_module(helper)
               assert helper.validate(profile.native_config().replace(
                   'Endpoint = vvv.kawoll.pro:51821', 'Endpoint = 127.0.0.1:51820')) is None
               injected = ('[Interface]\nPrivateKey = ' + profile.private_key +

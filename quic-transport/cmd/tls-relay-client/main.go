@@ -59,6 +59,9 @@ func main() {
 		for {
 			packet, err := client.Receive()
 			if err != nil {
+				if ctx.Err() == nil {
+					log.Printf("receive failed: %v", err)
+				}
 				stop()
 				return
 			}

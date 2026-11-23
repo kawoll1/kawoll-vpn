@@ -29,6 +29,7 @@ func (server Server) HTTPHandler() http.Handler {
 		select {
 		case sessions <- struct{}{}:
 			defer func() { <-sessions }()
+			log.Printf("HTTP VPN session started from %s", request.RemoteAddr)
 		default:
 			http.Error(writer, "Service unavailable", http.StatusServiceUnavailable)
 			return
@@ -72,8 +73,15 @@ func (server Server) HTTPHandler() http.Handler {
 		for {
 			packet, err := ReadPacket(request.Body)
 			if err != nil {
-				if requestContext.Err() == nil && err != io.EOF && !strings.Contains(err.Error(), "client disconnected") {
-					log.Printf("HTTP VPN session ended")
+				switch {
+				case err == io.EOF:
+					log.Printf("HTTP VPN session closed by client")
+				case requestContext.Err() != nil:
+					log.Printf("HTTP VPN session context done: %v", requestContext.Err())
+				case strings.Contains(err.Error(), "client disconnected"):
+					log.Printf("HTTP VPN session closed by client")
+				default:
+					log.Printf("HTTP VPN session ended: %v", err)
 				}
 				return
 			}
