@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 from .profile import Profile
+from .windows_apps import normalize_apps
+from .routes import parse_rules, split_mode as mode_from_settings
 
 
 class DataBlob(ctypes.Structure):
@@ -43,16 +45,37 @@ class ProfileStore:
             temporary.chmod(0o600)
         os.replace(temporary, self.path)
 
+    def export(self, profile, destination):
+        path = Path(destination)
+        for internal in (self.path, self.settings_path, self.path.with_suffix(".tmp")):
+            if path.resolve() == internal.resolve() or (
+                path.exists() and internal.exists() and path.samefile(internal)
+            ):
+                raise ValueError("Нельзя экспортировать поверх файлов локального профиля")
+        path.write_text(json.dumps(profile.export_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+
     def load_settings(self):
         try:
             values = json.loads(self.settings_path.read_text(encoding="utf-8"))
-            return {"transport": values.get("transport", "auto"), "rules": values.get("rules", "")}
-        except (OSError, json.JSONDecodeError):
-            return {"transport": "auto", "rules": ""}
+        except FileNotFoundError:
+            values = {}
+        except (OSError, ValueError):
+            values = None
+        if not isinstance(values, dict):
+            return {"transport": "auto", "rules": "", "split_mode": "invalid"}
+        settings = {"transport": values.get("transport", "auto"), "rules": values.get("rules", ""),
+                    "split_mode": mode_from_settings(values)}
+        if "excluded_apps" in values:
+            settings["excluded_apps"] = values["excluded_apps"]
+        return settings
 
-    def save_settings(self, transport, rules):
+    def save_settings(self, transport, rules, split_mode, excluded_apps=None):
+        parse_rules(split_mode, rules)
+        values = {"transport": transport, "rules": rules, "split_mode": split_mode}
+        if excluded_apps is not None:
+            values["excluded_apps"] = normalize_apps(excluded_apps)
         temporary = self.settings_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"transport": transport, "rules": rules}), encoding="utf-8")
+        temporary.write_text(json.dumps(values), encoding="utf-8")
         if sys.platform != "win32":
             temporary.chmod(0o600)
         os.replace(temporary, self.settings_path)

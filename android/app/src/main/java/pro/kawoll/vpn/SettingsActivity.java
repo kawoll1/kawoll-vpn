@@ -38,6 +38,8 @@ public final class SettingsActivity extends Activity {
     private EditText serverKey;
     private EditText headerKey;
     private Spinner splitMode;
+    private Spinner destinationMode;
+    private EditText destinationRules;
     private TextView publicKey;
 
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
@@ -138,13 +140,13 @@ public final class SettingsActivity extends Activity {
         LinearLayout splitRow = new LinearLayout(this);
         splitRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView splitLabel = new TextView(this);
-        splitLabel.setText("Раздельное туннелирование");
+        splitLabel.setText("Приложения через VPN");
         splitLabel.setTextColor(Color.rgb(64, 220, 130));
         splitLabel.setTextSize(14);
         splitRow.addView(splitLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         splitMode = new Spinner(this);
         splitMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Весь трафик", "Только выбранные", "Всё, кроме выбранных"}));
+                new String[]{"Все приложения", "Только выбранные", "Кроме выбранных"}));
         splitMode.setSelection(store.getSplitMode());
         android.graphics.drawable.GradientDrawable splitBackground = new android.graphics.drawable.GradientDrawable();
         splitBackground.setColor(Color.WHITE);
@@ -162,13 +164,39 @@ public final class SettingsActivity extends Activity {
         apps.setOnClickListener(view -> startActivity(new Intent(this, AppListActivity.class)));
         content.addView(apps);
 
+        addLabel(content, "Сайты и IP через VPN");
+        destinationMode = new Spinner(this);
+        destinationMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Все адреса", "Только адреса из списка", "Все, кроме адресов из списка"}));
+        destinationMode.setSelection(store.getDestinationMode());
+        content.addView(destinationMode);
+
+        destinationRules = new EditText(this);
+        destinationRules.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        destinationRules.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        destinationRules.setGravity(Gravity.TOP | Gravity.START);
+        destinationRules.setMinLines(3);
+        destinationRules.setHint("example.org\n192.0.2.0/24\n2001:db8::/32");
+        destinationRules.setText(store.getDestinationRules());
+        content.addView(destinationRules);
+        addLabel(content, "По одному домену, IP или CIDR на строку. Домены разрешаются при подключении "
+                + "через DNS текущей сети. Применяются полученные IP, не имена и не поддомены. "
+                + "Оба фильтра действуют одновременно; системный DNS приложений в VPN остаётся в VPN.");
+
         Button save = new Button(this);
         save.setText("Сохранить настройки");
         save.setOnClickListener(view -> save());
         content.addView(save);
 
+        Button apply = new Button(this);
+        apply.setText("Сохранить и подключить VPN");
+        apply.setOnClickListener(view -> connect());
+        content.addView(apply);
+
         Button share = new Button(this);
-        share.setText("Поделиться личным конфигом");
+        share.setText("Поделиться профилем без закрытого ключа");
         share.setOnClickListener(view -> shareProfile());
         content.addView(share);
 
@@ -184,7 +212,11 @@ public final class SettingsActivity extends Activity {
             return;
         }
         try {
-            File file = new File(getCacheDir(), "kawoll-personal-profile.json");
+            File exportDirectory = new File(getCacheDir(), "profile-exports");
+            if (!exportDirectory.isDirectory() && !exportDirectory.mkdirs()) {
+                throw new java.io.IOException("Не удалось создать каталог экспорта");
+            }
+            File file = new File(exportDirectory, "kawoll-profile.json");
             try (FileOutputStream output = new FileOutputStream(file)) {
                 output.write(store.exportProfile().toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -192,7 +224,7 @@ public final class SettingsActivity extends Activity {
                     getPackageName() + ".profile", file);
             Intent intent = new Intent(Intent.ACTION_SEND).setType("application/json")
                     .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(intent, "Файл содержит закрытый ключ — только доверенному владельцу"));
+            startActivity(Intent.createChooser(intent, "Без закрытого ключа — не публикуйте параметры подключения"));
         } catch (Exception error) {
             Toast.makeText(this, "Не удалось экспортировать профиль", Toast.LENGTH_LONG).show();
         }
@@ -206,19 +238,27 @@ public final class SettingsActivity extends Activity {
                 throw new IllegalArgumentException("Недопустимый размер файла");
             }
             org.json.JSONObject profile = new org.json.JSONObject(new String(bytes, 0, count, StandardCharsets.UTF_8));
-            serverHost.setText(profile.getString("serverHost"));
-            quicPort.setText(profile.getString("quicPort"));
-            tlsPort.setText(profile.getString("tlsPort"));
-            transportPath.setText(profile.getString("transportPath"));
-            address.setText(profile.getString("address"));
-            serverKey.setText(profile.getString("serverKey"));
-            headerKey.setText(profile.getString("headerKey"));
+            if (profile.optInt("format") != 1) {
+                throw new IllegalArgumentException("Неподдерживаемый формат профиля");
+            }
+            String importedHost = profile.getString("serverHost");
+            String importedQuicPort = profile.getString("quicPort");
+            String importedTlsPort = profile.getString("tlsPort");
+            String importedPath = profile.getString("transportPath");
+            String importedAddress = profile.getString("address");
+            String importedServerKey = profile.getString("serverKey");
+            String importedHeaderKey = profile.getString("headerKey");
+            serverHost.setText(importedHost);
+            quicPort.setText(importedQuicPort);
+            tlsPort.setText(importedTlsPort);
+            transportPath.setText(importedPath);
+            address.setText(importedAddress);
+            serverKey.setText(importedServerKey);
+            headerKey.setText(importedHeaderKey);
             if (!save()) {
                 return;
             }
-            store.importProfile(profile);
-            publicKey.setText(store.getPublicKey());
-            Toast.makeText(this, "Личный профиль импортирован", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Профиль импортирован, ключ устройства не изменён", Toast.LENGTH_LONG).show();
         } catch (Exception error) {
             Toast.makeText(this, "Неверный или повреждённый файл профиля", Toast.LENGTH_LONG).show();
         }
@@ -309,9 +349,19 @@ public final class SettingsActivity extends Activity {
             Toast.makeText(this, "Проверьте ключи сервера", Toast.LENGTH_LONG).show();
             return false;
         }
+        int appMode = splitMode.getSelectedItemPosition();
+        int siteMode = destinationMode.getSelectedItemPosition();
+        String rules = destinationRules.getText().toString();
+        try {
+            SplitPolicy.applications(appMode, store.getSelectedApps(), getPackageName());
+            DestinationRules.parse(siteMode, rules).validate();
+        } catch (IllegalArgumentException error) {
+            Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+            return false;
+        }
         store.saveConfiguration(hostText, quicText, tlsText, pathText, addressText, serverText, headerText);
-        store.setSplitMode(splitMode.getSelectedItemPosition());
-        Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show();
+        store.saveSplitSettings(appMode, siteMode, rules);
+        Toast.makeText(this, "Сохранено. Для применения правил переподключите VPN", Toast.LENGTH_SHORT).show();
         return true;
     }
 
@@ -382,7 +432,6 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onPause() {
         unregisterReceiver(statusReceiver);
-        store.setSplitMode(splitMode.getSelectedItemPosition());
         super.onPause();
     }
 }

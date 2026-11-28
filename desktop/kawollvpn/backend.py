@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 
 from .profile import Profile
+from . import windows_apps
+from .routes import DNS4, SPLIT_DNS, parse_rules, resolve_routes, split_mode
 
 
 class VpnBackend:
@@ -18,12 +20,50 @@ class VpnBackend:
         self._relay_log = None
         self.kind = None
         self.active = False
+        self.current_settings = {}
+        self.app_driver = None
         self.config_path = self.directory / "kawoll.conf"
+        # Вызывается из фонового потока, когда транспорт умирает сам.
+        self.on_relay_exit = None
 
     def connect(self, profile, kind):
+        settings = self.current_settings
+        excluded = windows_apps.normalize_apps(settings.get("excluded_apps", []))
+        if excluded and not windows_apps.lab_enabled():
+            raise RuntimeError("WFP: режим приложений доступен только на тестовом стенде Windows")
         self.disconnect()
+        try:
+            self._connect(profile, kind, settings, excluded)
+        except Exception:
+            self.disconnect()
+            raise
+
+    def _connect(self, profile, kind, settings, excluded):
+        app_paths = []
+        driver = None
+        addresses = b""
+        if excluded:
+            if split_mode(settings) != "all":
+                raise RuntimeError("WFP: для теста приложений отключите раздельное туннелирование по сайтам")
+            windows_apps.verify_service()
+            direct4 = windows_apps.uplink_address(socket.AF_INET)
+            direct6 = windows_apps.uplink_address(socket.AF_INET6)
+            if direct4 is None:
+                raise RuntimeError("WFP: нет прямого IPv4-маршрута")
+            v4, v6 = tunnel_ips(profile)
+            addresses = windows_apps.address_blob(v4, direct4, v6, direct6)
+            driver = self.app_driver = windows_apps.Driver()
+            driver.open()
+            app_paths = [driver.nt_path(path) for path in excluded]
         executable = bundled_binary("quic-relay-client" if kind == "quic" else "tls-relay-client")
         port = profile.quic_port if kind == "quic" else profile.tls_port
+        mode = split_mode(settings)
+        relay_host = profile.server_host
+        if mode != "all" or excluded:
+            parse_rules(mode, settings.get("rules", ""))
+            relay_ip = resolve_relay_ip(relay_host, port)
+            self.write_config(profile, relay_ip=relay_ip, settings=settings, app_split=bool(excluded))
+            relay_host = f"[{relay_ip}]" if relay_ip.version == 6 else str(relay_ip)
         log_path = self.directory / "relay.log"
         try:
             if log_path.exists() and log_path.stat().st_size > 1_000_000:
@@ -34,11 +74,12 @@ class VpnBackend:
         self._relay_log.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {kind} {profile.server_host}:{port}\n")
         self._relay_log.flush()
         self.relay = subprocess.Popen(
-            [str(executable), "-server", f"{profile.server_host}:{port}", "-server-name",
+            [str(executable), "-server", f"{relay_host}:{port}", "-server-name",
              profile.server_host, "-path", profile.transport_path, "-listen", "127.0.0.1:51820"],
             stdout=subprocess.DEVNULL,
             stderr=self._relay_log,
             text=True,
+            creationflags=no_console_flags(),
         )
         self.kind = kind
         time.sleep(0.7)
@@ -54,15 +95,21 @@ class VpnBackend:
             if detail:
                 message += " " + detail.splitlines()[-1][:300]
             raise RuntimeError(message)
-        try:
-            self.active = True
+        self.active = True
+        if mode == "all" and not excluded:
             self.start_tunnel(profile)
-        except Exception:
-            self.disconnect()
-            raise
+        else:
+            self.install_tunnel()
+        if driver is not None:
+            windows_apps.wait_for_adapter(*tunnel_ips(profile))
+            driver.configure(app_paths, addresses)
+        self.watch_relay(self.relay)
 
     def start_tunnel(self, profile):
         self.write_config(profile)
+        self.install_tunnel()
+
+    def install_tunnel(self):
         if sys.platform == "win32":
             executable = windows_amneziawg()
             result = run([str(executable), "/installtunnelservice", str(self.config_path)], 45)
@@ -72,6 +119,14 @@ class VpnBackend:
             raise RuntimeError(clean_error(result))
 
     def disconnect(self):
+        try:
+            if self.app_driver is not None:
+                driver, self.app_driver = self.app_driver, None
+                driver.close()
+        finally:
+            self._disconnect_tunnel()
+
+    def _disconnect_tunnel(self):
         if self.active and sys.platform == "win32":
             executable = windows_amneziawg()
             run([str(executable), "/uninstalltunnelservice", "kawoll"], 45)
@@ -83,13 +138,13 @@ class VpnBackend:
 
     def stop_relay(self):
         if self.relay is not None:
-            self.relay.terminate()
+            process, self.relay = self.relay, None
+            process.terminate()
             try:
-                self.relay.wait(timeout=3)
+                process.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                self.relay.kill()
-                self.relay.wait(timeout=3)
-            self.relay = None
+                process.kill()
+                process.wait(timeout=3)
         log = getattr(self, "_relay_log", None)
         if log is not None:
             try:
@@ -99,29 +154,66 @@ class VpnBackend:
             self._relay_log = None
         self.kind = None
 
-    def write_config(self, profile):
-        settings = self.current_settings
-        allowed = resolve_routes(settings["rules"])
-        ipv4 = ipaddress.ip_interface(profile.address)
-        ipv6 = "fd00:77::" + str(ipv4.ip).replace(".", ":") + "/128"
-        dns = ("DNS = 1.1.1.1, 1.0.0.1" if sys.platform == "win32" else
-               "PostUp = resolvectl dns %i 1.1.1.1 1.0.0.1\n"
+    def watch_relay(self, process):
+        """Следит за транспортным процессом после успешного старта.
+
+        Раньше при его падении туннель оставался поднятым: интерфейс жив,
+        а пакеты уже не идут — в интерфейсе «подключено», интернета нет.
+        """
+
+        def wait():
+            code = process.wait()
+            if self.relay is not process:
+                return  # остановили сами во время отключения
+            try:
+                with open(self.directory / "relay.log", "a", encoding="utf-8", errors="replace") as log:
+                    log.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} relay exited with code {code}\n")
+            except OSError:
+                pass
+            try:
+                self.disconnect()
+            except Exception:
+                pass
+            callback = self.on_relay_exit
+            if callback is not None:
+                try:
+                    callback(code)
+                except Exception:
+                    pass
+
+        threading.Thread(target=wait, daemon=True).start()
+
+    def write_config(self, profile, *, relay_ip=None, settings=None, app_split=False):
+        if settings is None:
+            settings = self.current_settings
+        mode = split_mode(settings)
+        if (mode != "all" or app_split) and relay_ip is None:
+            raise RuntimeError("Не выбран адрес транспорта для раздельного туннелирования")
+        allowed = resolve_routes(settings.get("rules", ""), mode, relay_ip=relay_ip, force_split=app_split)
+        _, ipv6 = tunnel_ips(profile)
+        dns_addresses = DNS4 if mode == "all" and not app_split else SPLIT_DNS
+        dns = ("DNS = " + ", ".join(dns_addresses) if sys.platform == "win32" else
+               "PostUp = resolvectl dns %i " + " ".join(dns_addresses) + "\n"
                "PostUp = resolvectl domain %i '~.'\n"
                # UFW по умолчанию блокирует входящие на новый интерфейс, из-за
                # чего отбрасываются DNS-ответы и данные, пришедшие из туннеля.
                "PostUp = command -v ufw >/dev/null 2>&1 && ufw --force allow in on %i >/dev/null 2>&1 || true\n"
-               "PostDown = resolvectl revert %i")
+               # awg-quick removes the link before PostDown. Revert while
+               # the link exists, then regenerate resolved's uplink file.
+               "PreDown = resolvectl revert %i || true\n"
+               "PostDown = /usr/bin/systemctl try-restart systemd-resolved.service || true")
         # Relay-клиент ходит к серверу по физическому интерфейсу. После поднятия
         # туннеля маршрут по умолчанию уводит его пакеты в туннель, и получается
         # петля: handshake проходит, данные — нет. Более specific /32 через
         # физический шлюз оставляет трафик relay снаружи туннеля.
-        bypass = "\n".join(relay_endpoint_routes(profile.server_host)) if sys.platform != "win32" else ""
+        bypass = ("\n".join(relay_endpoint_routes(profile.server_host))
+                  if mode == "all" and sys.platform != "win32" else "")
         # На Linux установленный модуль AmneziaWG отвергает HeaderProtectionKey
         # при awg setconf (Invalid argument), поэтому серверный профиль его не содержит.
         header = f"HeaderProtectionKey = {profile.header_key}\n" if sys.platform == "win32" else ""
         text = f"""[Interface]
 PrivateKey = {profile.private_key}
-Address = {profile.address}, {ipv6}
+Address = {profile.address}, {ipv6}/128
 {dns}
 {bypass}
 MTU = 1280
@@ -149,6 +241,11 @@ PersistentKeepalive = 5
 
     def set_settings(self, settings):
         self.current_settings = settings
+
+
+def tunnel_ips(profile):
+    address = str(ipaddress.ip_interface(profile.address).ip)
+    return address, "fd00:77::" + address.replace(".", ":")
 
 
 def bundled_binary(name):
@@ -192,7 +289,11 @@ def tunnel_command(action, config_path):
 
 def run(command, timeout):
     return subprocess.run(command, capture_output=True, text=True, timeout=timeout,
-                          creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+                          creationflags=no_console_flags())
+
+
+def no_console_flags():
+    return subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
 def clean_error(result):
@@ -248,25 +349,25 @@ def relay_endpoint_routes(host):
     return lines
 
 
-def resolve_routes(rules):
-    entries = [entry.strip() for line in rules.splitlines() for entry in line.split(",") if entry.strip()]
-    if not entries:
-        return "0.0.0.0/0, ::/0"
-    routes = {"1.1.1.1/32", "1.0.0.1/32"}
-    for entry in entries:
-        try:
-            routes.add(str(ipaddress.ip_network(entry, strict=False)))
+def resolve_relay_ip(host, port):
+    try:
+        answers = socket.getaddrinfo(host, int(port), socket.AF_UNSPEC, socket.SOCK_DGRAM)
+    except socket.gaierror as error:
+        raise RuntimeError("Не удалось определить адрес VPN-сервера") from error
+    for family, kind, proto, _, sockaddr in answers:
+        if family not in (socket.AF_INET, socket.AF_INET6):
             continue
-        except ValueError:
-            pass
+        address = ipaddress.ip_address(sockaddr[0])
+        if address.is_unspecified or address.is_loopback or address.is_link_local:
+            continue
         try:
-            addresses = socket.getaddrinfo(entry, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-        except socket.gaierror as error:
-            raise RuntimeError(f"Не удалось определить адреса домена {entry}") from error
-        for family, _, _, _, address in addresses:
-            prefix = 32 if family == socket.AF_INET else 128
-            routes.add(f"{address[0]}/{prefix}")
-    return ", ".join(sorted(routes))
+            # UDP connect only asks the OS for a route; it sends no packets.
+            with socket.socket(family, kind, proto) as probe:
+                probe.connect(sockaddr)
+        except OSError:
+            continue
+        return address
+    raise RuntimeError("Нет маршрута к VPN-серверу до запуска туннеля")
 
 
 def monitor_process(process, callback):

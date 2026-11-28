@@ -29,6 +29,10 @@ public final class AppListActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         setContentView(scroll);
+        android.widget.Button done = new android.widget.Button(this);
+        done.setText("Готово");
+        done.setOnClickListener(view -> finish());
+        content.addView(done);
         new Thread(() -> {
             PackageManager manager = getPackageManager();
             List<ApplicationInfo> applications = manager.getInstalledApplications(0);

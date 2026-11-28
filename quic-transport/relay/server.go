@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )
 
@@ -29,7 +28,7 @@ func (server Server) ListenAndServe(ctx context.Context, address string, certifi
 		},
 		Handler:     server.HTTPHandler(),
 		IdleTimeout: 90 * time.Second,
-		QUICConfig:  &quic.Config{MaxIdleTimeout: 90 * time.Second},
+		QUICConfig:  relayQUICConfig(false),
 	}
 	go func() {
 		<-ctx.Done()

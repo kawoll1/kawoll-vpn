@@ -54,7 +54,7 @@ func main() {
 		client.Close()
 	}()
 	log.Printf("local VPN endpoint: %s", local.LocalAddr())
-	peerChannel := make(chan *net.UDPAddr, 1)
+	var localPeer relay.LocalPeer
 	go func() {
 		for {
 			packet, err := client.Receive()
@@ -65,29 +65,21 @@ func main() {
 				stop()
 				return
 			}
-			select {
-			case peer := <-peerChannel:
-				peerChannel <- peer
-				local.WriteToUDP(packet, peer)
-			default:
+			if peer := localPeer.Load(); peer.IsValid() {
+				local.WriteToUDPAddrPort(packet, peer)
 			}
 		}
 	}()
 	buffer := make([]byte, relay.MaxPacketSize)
 	for {
-		size, peer, err := local.ReadFromUDP(buffer)
+		size, peer, err := local.ReadFromUDPAddrPort(buffer)
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Fatal(err)
 			}
 			return
 		}
-		select {
-		case peerChannel <- peer:
-		default:
-			<-peerChannel
-			peerChannel <- peer
-		}
+		localPeer.Store(peer)
 		if err := client.Send(buffer[:size]); err != nil {
 			log.Printf("send failed: %v", err)
 			return

@@ -18,7 +18,6 @@ import org.amnezia.awg.config.Config;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -80,6 +79,15 @@ public final class VpnController extends Service {
             stopForeground(true);
             return;
         }
+        final Config config;
+        try {
+            config = buildConfig();
+        } catch (Exception error) {
+            wanted = false;
+            publish("Настройки VPN: " + error.getMessage());
+            stopForeground(true);
+            return;
+        }
         String error = "Нет соединения";
         for (TransportRelay.Kind kind : TransportRelay.Kind.values()) {
             if (!wanted) {
@@ -89,7 +97,6 @@ public final class VpnController extends Service {
             try {
                 String port = kind == TransportRelay.Kind.QUIC ? store.getQuicPort() : store.getTlsPort();
                 relay.start(this, kind, store.getServerHost(), port, store.getTransportPath());
-                Config config = buildConfig();
                 if (backend.getState(tunnel) != Tunnel.State.UP) {
                     backend.setState(tunnel, Tunnel.State.UP, config);
                 }
@@ -199,32 +206,27 @@ public final class VpnController extends Service {
         String privateKey = store.getPrivateKey();
         String address = store.getAddress();
         String ipv6 = "fd00:77::" + address.split("/")[0].replace('.', ':') + "/128";
-        StringBuilder applications = new StringBuilder();
-        Set<String> selected = store.getSelectedApps();
-        if (store.getSplitMode() == 1) {
-            if (selected.isEmpty()) {
-                throw new IllegalStateException("Выберите приложения для VPN");
-            }
-            applications.append("IncludedApplications = ")
-                    .append(String.join(", ", selected)).append('\n');
-        } else {
-            selected.add(getPackageName());
-            applications.append("ExcludedApplications = ")
-                    .append(String.join(", ", selected)).append('\n');
+        ProfileStore.SplitSettings split = store.readSplitSettings();
+        ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        Network network = split.destinations.needsResolver() ? connectivity.getActiveNetwork() : null;
+        if (split.destinations.needsResolver() && network == null) {
+            throw new IllegalStateException("Нет сети для определения адресов сайтов");
         }
+        SplitPolicy.Compiled policy = SplitPolicy.compile(split.appMode, split.apps, getPackageName(),
+                split.destinations, network == null ? null : network::getAllByName);
         String text = "[Interface]\n"
                 + "PrivateKey = " + privateKey + "\n"
                 + "Address = " + address + ", " + ipv6 + "\n"
-                + "DNS = 1.1.1.1, 1.0.0.1\n"
+                + "DNS = " + DestinationRules.dnsServers() + "\n"
                 + "MTU = 1280\n"
                 + "Jc = 4\nJmin = 8\nJmax = 80\n"
                 + "S1 = 32\nS2 = 32\nS3 = 0\nS4 = 0\n"
                 + "H1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n"
-                + applications
+                + policy.applications()
                 + "\n[Peer]\n"
                 + "PublicKey = " + store.getServerKey() + "\n"
                 + "Endpoint = 127.0.0.1:51820\n"
-                + "AllowedIPs = 0.0.0.0/0, ::/0\n"
+                + "AllowedIPs = " + policy.allowedIps() + "\n"
                 + "PersistentKeepalive = 5\n";
         try {
             return Config.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));

@@ -5,10 +5,12 @@ on:
     branches: [master]
     paths:
       - 'android/**'
+      - 'quic-transport/**'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'android/**'
+      - 'quic-transport/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -26,6 +28,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: quic-transport/go.mod
+      - name: Собрать транспортные модули для APK
+        run: GO=go bash android/build-relays.sh
+      - name: Проверить правила раздельного туннелирования
+        run: bash android/test-split-tunnel.sh
       - name: Lint и сборка APK
         working-directory: android
         run: ./gradlew lintDebug assembleDebug

@@ -48,10 +48,23 @@ class Profile:
         except (json.JSONDecodeError, KeyError, TypeError) as error:
             raise ValueError("Неверный файл профиля") from error
 
+    @classmethod
+    def import_json(cls, text, local_private_key):
+        values = json.loads(text)
+        if not isinstance(values, dict):
+            raise ValueError("Неверный файл профиля")
+        values["privateKey"] = local_private_key
+        try:
+            return cls.from_dict(values)
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ValueError("Неверный файл профиля") from error
+
     def to_dict(self):
+        return {**self.export_dict(), "privateKey": self.private_key}
+
+    def export_dict(self):
         return {
             "format": 1,
-            "privateKey": self.private_key,
             "serverHost": self.server_host,
             "quicPort": self.quic_port,
             "tlsPort": self.tls_port,
@@ -65,39 +78,6 @@ class Profile:
         private = X25519PrivateKey.from_private_bytes(decode_key(self.private_key))
         return encode_key(private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
 
-    def native_config(self, endpoint_port="51821"):
-        """Обычный конфиг AmneziaWG с прямым подключением к серверу.
-
-        Нужен для клиентов, которые умеют раздельное туннелирование по
-        приложениям, но не поддерживают наш QUIC/TLS-транспорт. Содержит
-        закрытый ключ.
-        """
-        self.validate()
-        address = ipaddress.ip_interface(self.address)
-        ipv6 = "fd00:77::" + str(address.ip).replace(".", ":") + "/128"
-        return f"""[Interface]
-PrivateKey = {self.private_key}
-Address = {self.address}, {ipv6}
-DNS = 1.1.1.1, 1.0.0.1
-MTU = 1280
-Jc = 4
-Jmin = 8
-Jmax = 80
-S1 = 32
-S2 = 32
-S3 = 0
-S4 = 0
-H1 = 1
-H2 = 2
-H3 = 3
-H4 = 4
-
-[Peer]
-PublicKey = {self.server_key}
-Endpoint = {self.server_host}:{endpoint_port}
-AllowedIPs = 0.0.0.0/0, ::/0
-PersistentKeepalive = 5
-"""
 
     def validate(self):
         decode_key(self.private_key)

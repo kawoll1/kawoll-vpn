@@ -91,8 +91,43 @@ final class ProfileStore {
         return preferences.getInt("split_mode", 0);
     }
 
-    void setSplitMode(int mode) {
-        preferences.edit().putInt("split_mode", mode).apply();
+    int getDestinationMode() {
+        return preferences.getInt("destination_mode", DestinationRules.OFF);
+    }
+
+    String getDestinationRules() {
+        return preferences.getString("destination_rules", "");
+    }
+
+    void saveSplitSettings(int appMode, int destinationMode, String rules) {
+        preferences.edit().putInt("split_mode", appMode)
+                .putInt("destination_mode", destinationMode)
+                .putString("destination_rules", rules).apply();
+    }
+
+    static final class SplitSettings {
+        final int appMode;
+        final java.util.Set<String> apps;
+        final DestinationRules destinations;
+
+        SplitSettings(int appMode, java.util.Set<String> apps, DestinationRules destinations) {
+            this.appMode = appMode;
+            this.apps = apps;
+            this.destinations = destinations;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    SplitSettings readSplitSettings() {
+        java.util.Map<String, ?> snapshot = preferences.getAll();
+        Integer appMode = (Integer) snapshot.get("split_mode");
+        Integer destinationMode = (Integer) snapshot.get("destination_mode");
+        String rules = (String) snapshot.get("destination_rules");
+        java.util.Set<String> apps = (java.util.Set<String>) snapshot.get("selected_apps");
+        return new SplitSettings(appMode == null ? 0 : appMode,
+                apps == null ? java.util.Collections.emptySet() : new java.util.HashSet<>(apps),
+                DestinationRules.parse(destinationMode == null ? DestinationRules.OFF : destinationMode,
+                        rules == null ? "" : rules));
     }
 
     java.util.Set<String> getSelectedApps() {
@@ -107,7 +142,6 @@ final class ProfileStore {
     org.json.JSONObject exportProfile() throws org.json.JSONException {
         org.json.JSONObject profile = new org.json.JSONObject();
         profile.put("format", 1);
-        profile.put("privateKey", getPrivateKey());
         profile.put("serverHost", getServerHost());
         profile.put("quicPort", getQuicPort());
         profile.put("tlsPort", getTlsPort());
@@ -116,26 +150,6 @@ final class ProfileStore {
         profile.put("serverKey", getServerKey());
         profile.put("headerKey", getHeaderKey());
         return profile;
-    }
-
-    void importProfile(org.json.JSONObject profile) throws org.json.JSONException {
-        if (profile.optInt("format") != 1) {
-            throw new org.json.JSONException("Неподдерживаемый формат профиля");
-        }
-        try {
-            KeyPair keyPair = new KeyPair(org.amnezia.awg.crypto.Key.fromBase64(profile.getString("privateKey")));
-            putEncrypted("private_key", keyPair.getPrivateKey().toBase64());
-            preferences.edit().putString("public_key", keyPair.getPublicKey().toBase64()).apply();
-        } catch (org.amnezia.awg.crypto.KeyFormatException error) {
-            throw new org.json.JSONException("Неверный закрытый ключ");
-        }
-        putEncrypted("server_host", profile.getString("serverHost"));
-        putEncrypted("quic_port", profile.getString("quicPort"));
-        putEncrypted("tls_port", profile.getString("tlsPort"));
-        putEncrypted("transport_path", profile.getString("transportPath"));
-        putEncrypted("address", profile.getString("address"));
-        putEncrypted("server_key", profile.getString("serverKey"));
-        putEncrypted("header_key", profile.getString("headerKey"));
     }
 
     private void putEncrypted(String name, String value) {

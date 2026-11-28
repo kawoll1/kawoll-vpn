@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="personal_profile" path="kawoll-personal-profile.json" />
+    <cache-path name="profile" path="profile-exports/" />
 </paths>

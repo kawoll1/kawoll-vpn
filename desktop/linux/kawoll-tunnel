@@ -36,6 +36,11 @@ POST_UP = {
     "resolvectl revert %i",
     "command -v ufw >/dev/null 2>&1 && ufw --force allow in on %i >/dev/null 2>&1 || true",
 }
+DNS_HOOKS = {
+    "PostUp": "resolvectl dns %i 1.1.1.1 1.0.0.1 2606:4700:4700::1111 2606:4700:4700::1001",
+    "PreDown": "resolvectl revert %i || true",
+    "PostDown": "/usr/bin/systemctl try-restart systemd-resolved.service || true",
+}
 ROUTE = re.compile(
     r"^ip(?P<six> -6)? route (?P<action>replace|delete|del) (?P<cidr>\S+) "
     r"via (?P<via>\S+) dev (?P<dev>[A-Za-z0-9_.-]{1,15})( \|\| true)?$"
@@ -123,7 +128,9 @@ def validate(text):
             if key in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
                 if not (INT.match(value) and int(value) <= 2 ** 31):
                     return f"некорректное значение {key}"
-            if key in ("PostUp", "PostDown", "PreUp", "PreDown") and not check_pre_post(value):
+            if key in ("PostUp", "PostDown", "PreUp", "PreDown") and not (
+                value == DNS_HOOKS.get(key) or check_pre_post(value)
+            ):
                 return f"команда {key} не разрешена"
         elif section == "peer":
             if key not in PEER_KEYS:

@@ -4,9 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"time"
 
-	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )
 
@@ -24,10 +22,7 @@ func Dial(ctx context.Context, address, serverName, path string, rootCAs *x509.C
 			RootCAs:    trustedRootCAs(rootCAs),
 			MinVersion: tls.VersionTLS13,
 		},
-		QUICConfig: &quic.Config{
-			MaxIdleTimeout:  90 * time.Second,
-			KeepAlivePeriod: 25 * time.Second,
-		},
+		QUICConfig: relayQUICConfig(true),
 	}
 	stream, err := OpenHTTPStream(ctx, address, path, transport, transport.Close)
 	if err != nil {

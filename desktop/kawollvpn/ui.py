@@ -1,4 +1,3 @@
-import json
 import sys
 import threading
 from pathlib import Path
@@ -13,7 +12,9 @@ from PySide6.QtWidgets import (
 
 from .backend import VpnBackend
 from .profile import Profile
+from .routes import import_amnezia_sites, parse_rules, split_mode
 from .storage import ProfileStore
+from . import windows_apps
 
 
 class WorkerSignals(QObject):
@@ -103,10 +104,36 @@ class MainWindow(QMainWindow):
         self.transport.addItem("QUIC", "quic")
         self.transport.addItem("TLS", "tls")
         form.addRow("Транспорт", self.transport)
+        self.split_mode = QComboBox()
+        self.split_mode.setPlaceholderText("Выберите режим")
+        self.split_mode.addItem("Весь трафик через VPN", "all")
+        self.split_mode.addItem("Только список через VPN", "include")
+        self.split_mode.addItem("Список напрямую, остальное через VPN", "bypass")
+        form.addRow("Раздельное туннелирование по сайтам", self.split_mode)
         self.rules = QPlainTextEdit()
-        self.rules.setPlaceholderText("Пусто — весь трафик. Или по одному домену/IP/подсети на строку")
+        self.rules.setPlaceholderText("Домены, IP и подсети: по строкам или через запятую")
         self.rules.setMaximumHeight(90)
-        form.addRow("Раздельное туннелирование", self.rules)
+        self.split_mode.currentIndexChanged.connect(self.update_rules_enabled)
+        form.addRow("Список доменов и IP", self.rules)
+        site_import = QHBoxLayout()
+        for label, append in (("Добавить из JSON Amnezia", True), ("Заменить из JSON Amnezia", False)):
+            button = QPushButton(label)
+            button.clicked.connect(lambda checked=False, merge=append: self.import_site_list(merge))
+            site_import.addWidget(button)
+        form.addRow(site_import)
+        hint = QLabel("Изменения вступают в силу при следующем подключении. "
+                      "Для доменов используются IP из DNS на момент подключения.")
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        self.excluded_apps = None
+        if windows_apps.lab_enabled():
+            self.excluded_apps = QPlainTextEdit()
+            self.excluded_apps.setPlaceholderText("Полные пути .exe, по одному на строку")
+            self.excluded_apps.setMaximumHeight(90)
+            form.addRow("Приложения напрямую (эксперимент)", self.excluded_apps)
+            add_apps = QPushButton("Выбрать приложения .exe")
+            add_apps.clicked.connect(self.choose_excluded_apps)
+            form.addRow(add_apps)
         scroll.setWidget(content)
         root.addWidget(scroll)
 
@@ -117,9 +144,7 @@ class MainWindow(QMainWindow):
         import_button.clicked.connect(self.import_profile)
         export = QPushButton("Экспорт")
         export.clicked.connect(self.export_profile)
-        native = QPushButton("Экспорт .conf")
-        native.clicked.connect(self.export_native)
-        for button in (save, import_button, export, native):
+        for button in (save, import_button, export):
             buttons.addWidget(button)
         root.addLayout(buttons)
         self.setCentralWidget(central)
@@ -134,7 +159,46 @@ class MainWindow(QMainWindow):
         self.header_key.setText(self.profile.header_key)
         index = self.transport.findData(self.settings["transport"])
         self.transport.setCurrentIndex(max(0, index))
-        self.rules.setPlainText(self.settings["rules"])
+        mode = split_mode(self.settings)
+        self.split_mode.setCurrentIndex(self.split_mode.findData(mode) if isinstance(mode, str) else -1)
+        rules = self.settings["rules"]
+        self.rules.setPlainText(rules if isinstance(rules, str) else "")
+        if self.excluded_apps is not None:
+            paths = self.settings.get("excluded_apps", [])
+            if isinstance(paths, list) and all(isinstance(path, str) for path in paths):
+                self.excluded_apps.setPlainText("\n".join(paths))
+            else:
+                self.excluded_apps.setPlainText("Неверный список — укажите пути заново")
+        self.update_rules_enabled()
+
+    def choose_excluded_apps(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Приложения, которые идут напрямую", "", "Приложения (*.exe)")
+        if paths and self.excluded_apps is not None:
+            self.excluded_apps.appendPlainText("\n".join(paths))
+
+    def update_rules_enabled(self):
+        self.rules.setEnabled(self.split_mode.currentData() in ("include", "bypass"))
+
+    def import_site_list(self, merge):
+        name, _ = QFileDialog.getOpenFileName(self, "Список сайтов AmneziaVPN", "", "JSON (*.json)")
+        if not name:
+            return
+        existing = self.rules.toPlainText()
+        if not merge and existing.strip():
+            answer = QMessageBox.question(self, "Заменить список?", "Текущий список сайтов будет заменён.")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            with open(name, "rb") as source:
+                data = source.read(1024 * 1024 + 1)
+            if len(data) > 1024 * 1024:
+                raise ValueError("Файл списка сайтов слишком большой")
+            rules = import_amnezia_sites(data.decode("utf-8-sig"), existing if merge else "")
+        except (OSError, ValueError, RecursionError) as error:
+            QMessageBox.warning(self, "Ошибка импорта списка сайтов", str(error))
+            return
+        self.rules.setPlainText(rules)
+        self.status.setText("Список загружен. Выберите режим и сохраните настройки.")
 
     def save(self):
         candidate = Profile(
@@ -145,10 +209,18 @@ class MainWindow(QMainWindow):
             header_key=self.header_key.text().strip(),
         )
         try:
+            settings = {"transport": self.transport.currentData(), "rules": self.rules.toPlainText().strip(),
+                        "split_mode": self.split_mode.currentData()}
+            if self.excluded_apps is not None:
+                settings["excluded_apps"] = windows_apps.normalize_apps(
+                    [line for line in self.excluded_apps.toPlainText().splitlines() if line.strip()])
+            elif "excluded_apps" in self.settings:
+                settings["excluded_apps"] = self.settings["excluded_apps"]
+            parse_rules(settings["split_mode"], settings["rules"])
             self.store.save(candidate)
-            self.settings = {"transport": self.transport.currentData(), "rules": self.rules.toPlainText().strip()}
-            self.store.save_settings(**self.settings)
-            self.backend.set_settings(self.settings)
+            self.store.save_settings(**settings)
+            self.settings = settings
+            self.backend.set_settings(settings)
             self.profile = candidate
             self.status.setText("Конфигурация сохранена")
         except Exception as error:
@@ -208,8 +280,9 @@ class MainWindow(QMainWindow):
         if not filename:
             return
         try:
-            self.profile = Profile.from_json(Path(filename).read_text(encoding="utf-8"))
-            self.store.save(self.profile)
+            profile = Profile.import_json(Path(filename).read_text(encoding="utf-8"), self.profile.private_key)
+            self.store.save(profile)
+            self.profile = profile
             self.load_fields()
             self.public_key.setText(self.profile.public_key())
             self.status.setText("Профиль импортирован")
@@ -218,35 +291,19 @@ class MainWindow(QMainWindow):
 
     def export_profile(self):
         answer = QMessageBox.warning(
-            self, "Закрытый ключ", "Файл содержит закрытый ключ. Передавайте его только владельцу устройства.",
+            self, "Экспорт профиля", "Закрытый ключ не экспортируется. Не публикуйте параметры подключения.",
             QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel,
         )
         if answer != QMessageBox.Ok:
             return
         filename, _ = QFileDialog.getSaveFileName(self, "Экспорт профиля", str(Path.home() / "kawoll-profile.json"), "Kawoll VPN (*.json)")
         if filename:
-            Path(filename).write_text(json.dumps(self.profile.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+            try:
+                self.store.export(self.profile, filename)
+            except (OSError, ValueError, RuntimeError) as error:
+                QMessageBox.warning(self, "Ошибка экспорта", str(error))
+                return
             self.status.setText("Профиль экспортирован")
-
-    def export_native(self):
-        if not self.save():
-            return
-        answer = QMessageBox.warning(
-            self, "Закрытый ключ",
-            "Файл .conf содержит закрытый ключ и подключается к серверу напрямую, "
-            "без QUIC/TLS-транспорта. Передавайте его только владельцу устройства.",
-            QMessageBox.Ok | QMessageBox.Cancel, QMessageBox.Cancel,
-        )
-        if answer != QMessageBox.Ok:
-            return
-        filename, _ = QFileDialog.getSaveFileName(
-            self, "Экспорт конфигурации AmneziaWG",
-            str(Path.home() / f"kawoll-{self.profile.address.split('/')[0].replace('.', '-')}.conf"),
-            "AmneziaWG (*.conf)",
-        )
-        if filename:
-            Path(filename).write_text(self.profile.native_config(), encoding="utf-8")
-            self.status.setText("Конфигурация AmneziaWG экспортирована")
 
     def closeEvent(self, event):
         if self.connected:
