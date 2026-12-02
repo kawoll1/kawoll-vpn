@@ -77,15 +77,15 @@ Section /o "Исключения приложений (только для те�
   File "Install-BundledAppSplit.ps1"
   File "..\bin\mullvad-split-tunnel.sys"
   SetRegView 64
-  ${DisableX64FSRedirection}
-  ClearErrors
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Install-BundledAppSplit.ps1"' $0
-  ${If} ${Errors}
+  nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Install-BundledAppSplit.ps1"'
+  Pop $0
+  Pop $1
+  ${If} $0 == "error"
     StrCpy $0 1
   ${EndIf}
-  ${EnableX64FSRedirection}
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "Тестовый драйвер не установлен. Возможен конфликт с другим VPN. Обычный kawollVPN уже установлен." /SD IDOK
+    DetailPrint "$1"
+    MessageBox MB_ICONSTOP "Тестовый драйвер не установлен. Обычный kawollVPN уже установлен.$\r$\n$1" /SD IDOK
     SetErrorLevel $0
     Abort
   ${EndIf}
@@ -122,13 +122,12 @@ Section "Uninstall"
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
     File "Remove-AppSplitLab.ps1"
-    ${DisableX64FSRedirection}
-    ClearErrors
-    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Remove-AppSplitLab.ps1"' $0
-    ${If} ${Errors}
+    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Remove-AppSplitLab.ps1"'
+    Pop $0
+    Pop $1
+    ${If} $0 == "error"
       StrCpy $0 1
     ${EndIf}
-    ${EnableX64FSRedirection}
     ${If} $0 != 0
       MessageBox MB_ICONSTOP "Не удалось удалить тестовый драйвер. Отключите VPN, закройте приложение и повторите удаление." /SD IDOK
       SetErrorLevel $0
@@ -139,7 +138,6 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\kawollVPN (тест приложений).lnk"
   Delete "$INSTDIR\KawollVPN.exe"
   Delete "$INSTDIR\AmneziaWG-COPYING.txt"
-
   Delete "$INSTDIR\Mullvad-LICENSE-MPL.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
