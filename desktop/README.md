@@ -4,14 +4,8 @@
 
 ## Требования
 
-- Windows 10/11 x64: `KawollVPN-Windows-x64-Setup.exe` включает официальный MSI [AmneziaWG 3.1.0](https://github.com/amnezia-vpn/amneziawg-windows-client/releases/tag/3.1.0) и устанавливает его, если AmneziaWG отсутствует. Уже установленный AmneziaWG не заменяется и при удалении kawollVPN сохраняется. Для отдельного `KawollVPN.exe` AmneziaWG нужно установить вручную. Запрос UAC остаётся, консоль QUIC/TLS не открывается.
-- Linux Mint: пакеты `amneziawg`, `amneziawg-tools` и `policykit-1`; DNS настраивается через уже установленный `systemd-resolved` (`resolvectl`), поэтому `openresolv` не требуется.
-
-```bash
-sudo apt install policykit-1
-```
-
-Если AmneziaWG отсутствует в репозитории, установите его из официального PPA `ppa:amnezia/ppa`, затем установите `amneziawg` и `amneziawg-tools`.
+- Windows 10/11 x64: запустите `KawollVPN-Windows-x64-Setup.exe`. Он устанавливает AmneziaWG только при его отсутствии. Для тестирования исключений по приложениям отметьте «Исключения приложений (только для теста)» и затем откройте «kawollVPN (тест приложений)» из меню «Пуск». Отдельные загрузки, SDK и команды не нужны. Запрос UAC остаётся, при подключении терминал не открывается.
+- Linux Mint: распакуйте `KawollVPN-linux.tar.gz` и запустите `./install-linux.sh`. Он устанавливает недостающие AmneziaWG, инструменты, DNS и библиотеки интерфейса через APT. Если AmneziaWG недоступен в настроенных источниках, на базе Ubuntu Noble или Jammy установщик подключит официальный PPA с проверкой отпечатка ключа. Для системных изменений может потребоваться пароль администратора.
 
 ## Подключение
 

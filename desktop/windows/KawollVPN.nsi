@@ -2,6 +2,8 @@ Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "Sections.nsh"
 
 Name "kawollVPN"
 OutFile "..\dist\KawollVPN-Windows-x64-Setup.exe"
@@ -9,32 +11,40 @@ RequestExecutionLevel admin
 InstallDir "$PROGRAMFILES64\KawollVPN"
 ShowInstDetails show
 
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Russian"
 
-Function .onInit
-  ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Для этого пакета требуется Windows x64." /SD IDOK
-    SetErrorLevel 1
-    Abort
-  ${EndIf}
-  SetRegView 64
-  StrCpy $INSTDIR "$PROGRAMFILES64\KawollVPN"
-FunctionEnd
-
 Section "kawollVPN"
+  SectionIn RO
   SetRegView 64
   ${IfNot} ${FileExists} "$PROGRAMFILES64\AmneziaWG\amneziawg.exe"
     DetailPrint "Установка AmneziaWG 3.1.0"
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
     File "..\bin\amneziawg-amd64-3.1.0.msi"
-    ClearErrors
-    ExecWait '"$SYSDIR\msiexec.exe" /i "$PLUGINSDIR\amneziawg-amd64-3.1.0.msi" /quiet /norestart DO_NOT_LAUNCH=1' $0
-    ${If} ${Errors}
-      StrCpy $0 1
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      ExecWait '"$SYSDIR\msiexec.exe" /i "$PLUGINSDIR\amneziawg-amd64-3.1.0.msi" /quiet /norestart DO_NOT_LAUNCH=1' $0
+      ${If} ${Errors}
+        StrCpy $0 1
+      ${EndIf}
+      ${If} $0 == 1618
+        IntOp $1 $1 + 1
+        ${If} $1 >= 7
+          ${Break}
+        ${EndIf}
+        DetailPrint "Windows Installer занят. Повтор через 5 секунд…"
+        Sleep 5000
+      ${EndIf}
+    ${LoopWhile} $0 == 1618
+    ${If} $0 == 1618
+      MessageBox MB_ICONSTOP "Завершите другую установку или обновление Windows и запустите этот установщик снова (1618)." /SD IDOK
+      SetErrorLevel 1618
+      Abort
     ${EndIf}
     ${If} $0 == 3010
       SetRebootFlag true
@@ -60,13 +70,79 @@ Section "kawollVPN"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\KawollVPN" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
+Section /o "Исключения приложений (только для теста)" AppSplitLab
+  SetShellVarContext all
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "Install-BundledAppSplit.ps1"
+  File "..\bin\mullvad-split-tunnel.sys"
+  SetRegView 64
+  ${DisableX64FSRedirection}
+  ClearErrors
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Install-BundledAppSplit.ps1"' $0
+  ${If} ${Errors}
+    StrCpy $0 1
+  ${EndIf}
+  ${EnableX64FSRedirection}
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "Тестовый драйвер не установлен. Возможен конфликт с другим VPN. Обычный kawollVPN уже установлен." /SD IDOK
+    SetErrorLevel $0
+    Abort
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+  File "..\bin\Mullvad-LICENSE-MPL.txt"
+  WriteRegDWORD HKLM "Software\KawollVPN" "AppSplitLab" 1
+  CreateShortcut "$SMPROGRAMS\kawollVPN (тест приложений).lnk" "$INSTDIR\KawollVPN.exe" "--app-split-lab"
+SectionEnd
+
+Function .onInit
+  ${IfNot} ${IsNativeAMD64}
+    MessageBox MB_ICONSTOP "Для этого пакета требуется Windows x64." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  SetRegView 64
+  StrCpy $INSTDIR "$PROGRAMFILES64\KawollVPN"
+  ${If} ${Silent}
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/AppSplitLab" $1
+    ${IfNot} ${Errors}
+      !insertmacro SelectSection ${AppSplitLab}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
+  StrCpy $INSTDIR "$PROGRAMFILES64\KawollVPN"
+  ReadRegDWORD $1 HKLM "Software\KawollVPN" "AppSplitLab"
+  ${If} $1 == 1
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File "Remove-AppSplitLab.ps1"
+    ${DisableX64FSRedirection}
+    ClearErrors
+    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Remove-AppSplitLab.ps1"' $0
+    ${If} ${Errors}
+      StrCpy $0 1
+    ${EndIf}
+    ${EnableX64FSRedirection}
+    ${If} $0 != 0
+      MessageBox MB_ICONSTOP "Не удалось удалить тестовый драйвер. Отключите VPN, закройте приложение и повторите удаление." /SD IDOK
+      SetErrorLevel $0
+      Abort
+    ${EndIf}
+  ${EndIf}
   Delete "$SMPROGRAMS\kawollVPN.lnk"
+  Delete "$SMPROGRAMS\kawollVPN (тест приложений).lnk"
   Delete "$INSTDIR\KawollVPN.exe"
   Delete "$INSTDIR\AmneziaWG-COPYING.txt"
+
+  Delete "$INSTDIR\Mullvad-LICENSE-MPL.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\KawollVPN"
+  DeleteRegValue HKLM "Software\KawollVPN" "AppSplitLab"
 SectionEnd

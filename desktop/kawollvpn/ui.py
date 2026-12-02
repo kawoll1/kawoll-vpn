@@ -317,7 +317,7 @@ def resource_path(name):
 
 
 def run():
-    app = QApplication(sys.argv)
+    app = QApplication([arg for arg in sys.argv if arg != "--app-split-lab"])
     app.setApplicationName("kawollVPN")
     app.setDesktopFileName("kawollvpn")
     icon_path = resource_path("kawollvpn.svg")

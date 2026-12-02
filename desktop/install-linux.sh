@@ -6,6 +6,7 @@ PREFIX="${PREFIX:-$HOME/.local}"
 BINARY=""
 UNINSTALL=0
 PASSWORDLESS=0
+SKIP_DEPENDENCIES=0
 
 usage() {
     cat <<'EOF'
@@ -15,6 +16,8 @@ usage() {
   ./install-linux.sh [--prefix КАТАЛОГ] [--passwordless] [--uninstall] [ПУТЬ_К_KAWOLLVPN]
 
 Без аргументов берётся dist/KawollVPN рядом со скриптом.
+Установщик сам ставит недостающие системные пакеты через APT.
+--skip-dependencies пропускает установку пакетов (для тестирования).
 По умолчанию устанавливается в ~/.local; для системной установки:
   sudo PREFIX=/usr/local ./install-linux.sh
 
@@ -78,6 +81,10 @@ while [[ $# -gt 0 ]]; do
             PASSWORDLESS=1
             shift
             ;;
+        --skip-dependencies)
+            SKIP_DEPENDENCIES=1
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -128,6 +135,11 @@ if [[ ! -x $BINARY ]]; then
     echo "Не найден исполняемый файл: $BINARY" >&2
     echo "Скачайте Linux-сборку или укажите путь к ней." >&2
     exit 1
+fi
+
+if [[ $SKIP_DEPENDENCIES -eq 0 ]]; then
+    source "$SCRIPT_DIR/linux/install-dependencies.sh"
+    install_dependencies || { echo "Не удалось установить системные зависимости kawollVPN." >&2; exit 1; }
 fi
 
 install -Dm755 "$BINARY" "$BIN_PATH"

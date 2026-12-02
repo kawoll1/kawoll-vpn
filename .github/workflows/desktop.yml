@@ -140,13 +140,13 @@ jobs:
           mkdir -p package/linux
           cp dist/KawollVPN package/
           cp install-linux.sh kawollvpn.svg kawollvpn.desktop.in package/
-          cp linux/kawoll-tunnel package/linux/
+          cp linux/kawoll-tunnel linux/install-dependencies.sh package/linux/
           chmod +x package/install-linux.sh
           tar -C package -czf dist/KawollVPN-linux.tar.gz .
           rm -rf "$RUNNER_TEMP/package-check"
           mkdir -p "$RUNNER_TEMP/package-check"
           tar -C "$RUNNER_TEMP/package-check" -xzf dist/KawollVPN-linux.tar.gz
-          PREFIX="$RUNNER_TEMP/prefix" "$RUNNER_TEMP/package-check/install-linux.sh"
+          PREFIX="$RUNNER_TEMP/prefix" "$RUNNER_TEMP/package-check/install-linux.sh" --skip-dependencies
           desktop-file-validate "$RUNNER_TEMP/prefix/share/applications/kawollvpn.desktop"
       - name: Проверить запуск Windows-приложения
         if: runner.os == 'Windows'
@@ -173,6 +173,22 @@ jobs:
           $license = 'bin/AmneziaWG-COPYING.txt'
           Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/amnezia-vpn/amneziawg-windows-client/3.1.0/COPYING' -OutFile $license
           if ((Get-FileHash $license -Algorithm SHA256).Hash -ne 'ada8b8d6c3471ea4810d08203dbf349a99fefff5db80844dcff72a1c98763897') { throw 'Unexpected AmneziaWG license hash' }
+          $driverBase = 'https://raw.githubusercontent.com/mullvad/mullvadvpn-app-binaries/ff0e3746c89a04314377cffeb52faaa976413a69/x86_64-pc-windows-msvc/split-tunnel'
+          $driverPins = @{
+            'mullvad-split-tunnel.sys' = '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb'
+            'mullvad-split-tunnel.cat' = '9bbd10b95a2cf2226b266a52077300c280f7782def69ebbeb892bb60505d9a5f'
+          }
+          foreach ($name in $driverPins.Keys) {
+            Invoke-WebRequest -Uri "$driverBase/$name" -OutFile "bin/$name"
+            if ((Get-FileHash "bin/$name" -Algorithm SHA256).Hash -ne $driverPins[$name]) { throw "Unexpected driver hash: $name" }
+          }
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'Windows SDK SignTool not found on build runner' }
+          & $sdk.FullName verify /kp /c 'bin/mullvad-split-tunnel.cat' 'bin/mullvad-split-tunnel.sys'
+          if ($LASTEXITCODE -ne 0) { throw 'Mullvad kernel/catalog verification failed' }
+          $mpl = 'bin/Mullvad-LICENSE-MPL.txt'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/mullvad/win-split-tunnel/198ecde6e8cf547a01810b9ae87cefba562f7f99/LICENSE-MPL.txt' -OutFile $mpl
+          if ((Get-FileHash $mpl -Algorithm SHA256).Hash -ne '66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172') { throw 'Unexpected Mullvad license hash' }
           choco install nsis --version=3.10 -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 'windows\KawollVPN.nsi'
@@ -186,6 +202,24 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup exited with $($setup.ExitCode)" }
           if (!(Test-Path "$env:ProgramFiles\AmneziaWG\amneziawg.exe" -PathType Leaf)) { throw 'AmneziaWG missing after setup' }
           if (!(Test-Path "$env:ProgramFiles\KawollVPN\KawollVPN.exe" -PathType Leaf)) { throw 'KawollVPN missing after setup' }
+          $awg = "$env:ProgramFiles\AmneziaWG\amneziawg.exe"
+          $before = (Get-Item $awg).LastWriteTimeUtc
+          $again = Start-Process -FilePath '.\dist\KawollVPN-Windows-x64-Setup.exe' -ArgumentList '/S' -Wait -PassThru
+          if ($again.ExitCode -ne 0 -or (Get-Item $awg).LastWriteTimeUtc -ne $before) { throw 'Setup did not preserve installed AmneziaWG' }
+          if (Get-Service -Name KawollVPNSplitTunnel -ErrorAction SilentlyContinue) { throw 'Optional driver installed by default' }
+          $exe = '.\dist\KawollVPN-Windows-x64-Setup.exe'
+          $driver = "$env:SystemRoot\System32\drivers\kawoll-split-tunnel.sys"
+          foreach ($attempt in 1..2) {
+            $lab = Start-Process -FilePath $exe -ArgumentList '/S /AppSplitLab' -Wait -PassThru
+            if ($lab.ExitCode -ne 0) { throw "App split setup exited with $($lab.ExitCode)" }
+            if ((Get-Service -Name KawollVPNSplitTunnel).Status -ne 'Running') { throw 'Test driver was not started' }
+            if ($attempt -eq 1) { $installedAt = (Get-Item $driver).LastWriteTimeUtc }
+            elseif ((Get-Item $driver).LastWriteTimeUtc -ne $installedAt) { throw 'Setup replaced the matching driver' }
+          }
+          $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\kawollVPN (тест приложений).lnk"
+          if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Test shortcut missing' }
+          $uninstall = Start-Process -FilePath "$env:ProgramFiles\KawollVPN\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $driver) -or !(Test-Path $awg)) { throw 'Uninstall did not remove only the optional driver' }
       - name: Сохранить установщик Windows
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4

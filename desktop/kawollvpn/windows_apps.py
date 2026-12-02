@@ -21,7 +21,8 @@ DEVICE = r"\\.\MULLVADSPLITTUNNEL"
 
 
 def lab_enabled():
-    return sys.platform == "win32" and os.environ.get("KAWOLL_EXPERIMENTAL_APP_SPLIT") == "1"
+    return sys.platform == "win32" and ("--app-split-lab" in sys.argv or
+                                       os.environ.get("KAWOLL_EXPERIMENTAL_APP_SPLIT") == "1")
 
 
 def normalize_apps(paths):
