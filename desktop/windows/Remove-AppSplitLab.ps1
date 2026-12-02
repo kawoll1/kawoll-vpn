@@ -6,8 +6,14 @@ $service = 'KawollVPNSplitTunnel'
 $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
 $driver = Join-Path $env:SystemRoot 'System32\drivers\kawoll-split-tunnel.sys'
 $hasDriver = Test-Path -LiteralPath $driver
-if ($hasDriver -and (Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash -ne '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb') {
-    throw 'Unexpected driver file: no changes made.'
+if ($hasDriver) {
+    $stream = [IO.File]::OpenRead($driver)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $sha.Dispose() }
+    if ($digest -ne '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb') {
+        throw 'Unexpected driver file: no changes made.'
+    }
 }
 $registered = Get-CimInstance Win32_SystemDriver -Filter "Name='$service'"
 if ($registered) {

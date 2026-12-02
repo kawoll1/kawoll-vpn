@@ -5,6 +5,12 @@ $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
 $target = Join-Path $env:SystemRoot 'System32\drivers\kawoll-split-tunnel.sys'
 $source = Join-Path $PSScriptRoot 'mullvad-split-tunnel.sys'
 $expected = '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb'
+function Get-DriverDigest([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $sha.Dispose() }
+}
 foreach ($conflict in 'mullvad-split-tunnel','AmneziaVPNSplitTunnel','mullvadsplittunnel') {
     if (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$conflict") {
         throw "Another VPN owns the split-tunnel driver: $conflict."
@@ -25,13 +31,13 @@ function Start-LabDriver {
 if (Test-Path -LiteralPath $serviceKey) {
     $reg = Get-ItemProperty -LiteralPath $serviceKey
     $image = [Environment]::ExpandEnvironmentVariables($reg.ImagePath).Trim('"') -replace '^\\\?\?\\',''
-    if ($reg.Type -ne 1 -or $image -ine $target -or (Get-FileHash -LiteralPath $target).Hash -ne $expected) {
+    if ($reg.Type -ne 1 -or $image -ine $target -or (Get-DriverDigest $target) -ne $expected) {
         throw 'The installed service or driver does not match the bundled version.'
     }
     Start-LabDriver
 } else {
     if (Test-Path -LiteralPath $target) { throw 'Existing unmanaged driver file.' }
-    if ((Get-FileHash -LiteralPath $source).Hash -ne $expected) { throw 'Invalid driver digest.' }
+    if ((Get-DriverDigest $source) -ne $expected) { throw 'Invalid driver digest.' }
     $copied = $false
     $created = $false
     try {
