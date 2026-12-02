@@ -85,6 +85,7 @@ Section /o "Исключения приложений (только для те�
   ${EndIf}
   ${If} $0 != 0
     DetailPrint "$1"
+    WriteRegStr HKLM "Software\KawollVPN" "AppSplitSetupError" "$1"
     MessageBox MB_ICONSTOP "Тестовый драйвер не установлен. Обычный kawollVPN уже установлен.$\r$\n$1" /SD IDOK
     SetErrorLevel $0
     Abort
@@ -92,6 +93,7 @@ Section /o "Исключения приложений (только для те�
   SetOutPath "$INSTDIR"
   File "..\bin\Mullvad-LICENSE-MPL.txt"
   WriteRegDWORD HKLM "Software\KawollVPN" "AppSplitLab" 1
+  DeleteRegValue HKLM "Software\KawollVPN" "AppSplitSetupError"
   CreateShortcut "$SMPROGRAMS\kawollVPN (тест приложений).lnk" "$INSTDIR\KawollVPN.exe" "--app-split-lab"
 SectionEnd
 

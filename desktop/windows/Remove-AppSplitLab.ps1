@@ -9,11 +9,17 @@ $hasDriver = Test-Path -LiteralPath $driver
 if ($hasDriver -and (Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash -ne '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb') {
     throw 'Unexpected driver file: no changes made.'
 }
-$registered = Get-Service -Name $service -ErrorAction SilentlyContinue
+$registered = Get-CimInstance Win32_SystemDriver -Filter "Name='$service'"
 if ($registered) {
-    if ($registered.Status -ne 'Stopped') {
-        Stop-Service -InputObject $registered -ErrorAction Stop
-        $registered.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(10))
+    if ($registered.State -ne 'Stopped') {
+        & $sc stop $service
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot stop test driver.' }
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $registered = Get-CimInstance Win32_SystemDriver -Filter "Name='$service'"
+            if ($registered.State -eq 'Stopped') { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($registered.State -ne 'Stopped') { throw 'Test driver is still running.' }
     }
     & $sc delete $service
     if ($LASTEXITCODE -ne 0) { throw 'Test driver service removal failed.' }

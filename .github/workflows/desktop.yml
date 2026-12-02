@@ -211,8 +211,11 @@ jobs:
           $driver = "$env:SystemRoot\System32\drivers\kawoll-split-tunnel.sys"
           foreach ($attempt in 1..2) {
             $lab = Start-Process -FilePath $exe -ArgumentList '/S /AppSplitLab' -Wait -PassThru
-            if ($lab.ExitCode -ne 0) { throw "App split setup exited with $($lab.ExitCode)" }
-            if ((Get-Service -Name KawollVPNSplitTunnel).Status -ne 'Running') { throw 'Test driver was not started' }
+            if ($lab.ExitCode -ne 0) {
+              $setupError = Get-ItemPropertyValue -LiteralPath 'HKLM:\Software\KawollVPN' -Name AppSplitSetupError -ErrorAction SilentlyContinue
+              throw "App split setup exited with $($lab.ExitCode): $setupError"
+            }
+            if ((Get-CimInstance Win32_SystemDriver -Filter "Name='KawollVPNSplitTunnel'").State -ne 'Running') { throw 'Test driver was not started' }
             if ($attempt -eq 1) { $installedAt = (Get-Item $driver).LastWriteTimeUtc }
             elseif ((Get-Item $driver).LastWriteTimeUtc -ne $installedAt) { throw 'Setup replaced the matching driver' }
           }

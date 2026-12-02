@@ -5,17 +5,30 @@ $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
 $target = Join-Path $env:SystemRoot 'System32\drivers\kawoll-split-tunnel.sys'
 $source = Join-Path $PSScriptRoot 'mullvad-split-tunnel.sys'
 $expected = '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb'
-if (Get-Service -Name 'mullvad-split-tunnel','AmneziaVPNSplitTunnel','mullvadsplittunnel' -ErrorAction SilentlyContinue) {
-    throw 'Another VPN owns the split-tunnel driver.'
+foreach ($conflict in 'mullvad-split-tunnel','AmneziaVPNSplitTunnel','mullvadsplittunnel') {
+    if (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$conflict") {
+        throw "Another VPN owns the split-tunnel driver: $conflict."
+    }
 }
-$current = Get-Service -Name $service -ErrorAction SilentlyContinue
-if ($current) {
-    $reg = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$service"
+$serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$service"
+function Start-LabDriver {
+    $driver = Get-CimInstance Win32_SystemDriver -Filter "Name='$service'"
+    if ($driver.State -eq 'Running') { return }
+    & $sc start $service
+    if ($LASTEXITCODE -ne 0) { throw "Windows could not start driver (sc.exe: $LASTEXITCODE)." }
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        if ((Get-CimInstance Win32_SystemDriver -Filter "Name='$service'").State -eq 'Running') { return }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'Driver did not start.'
+}
+if (Test-Path -LiteralPath $serviceKey) {
+    $reg = Get-ItemProperty -LiteralPath $serviceKey
     $image = [Environment]::ExpandEnvironmentVariables($reg.ImagePath).Trim('"') -replace '^\\\?\?\\',''
     if ($reg.Type -ne 1 -or $image -ine $target -or (Get-FileHash -LiteralPath $target).Hash -ne $expected) {
         throw 'The installed service or driver does not match the bundled version.'
     }
-    if ($current.Status -ne 'Running') { Start-Service -Name $service }
+    Start-LabDriver
 } else {
     if (Test-Path -LiteralPath $target) { throw 'Existing unmanaged driver file.' }
     if ((Get-FileHash -LiteralPath $source).Hash -ne $expected) { throw 'Invalid driver digest.' }
@@ -27,12 +40,11 @@ if ($current) {
         & $sc create $service 'type=' kernel 'start=' demand 'binPath=' $target
         if ($LASTEXITCODE -ne 0) { throw 'Cannot create driver service.' }
         $created = $true
-        Start-Service -Name $service
+        Start-LabDriver
     } catch {
         if ($created) { & $sc delete $service }
         if ($copied) { Remove-Item -LiteralPath $target -Force }
         throw
     }
 }
-if ((Get-Service -Name $service).Status -ne 'Running') { throw 'Driver did not start.' }
 exit 0
