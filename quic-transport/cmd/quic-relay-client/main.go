@@ -32,6 +32,10 @@ func main() {
 	caFile := flag.String("ca", "", "additional trusted CA certificate")
 	path := flag.String("path", "/", "HTTP/3 stream path")
 	flag.Parse()
+	dialAddr, err := relay.ResolveOnce(*server)
+	if err != nil {
+		log.Fatal(err)
+	}
 	var rootCAs *x509.CertPool
 	if *caFile != "" {
 		contents, err := os.ReadFile(*caFile)
@@ -66,7 +70,7 @@ func main() {
 	backoff := reconnectStart
 	firstDial := true
 	for {
-		client, err := relay.Dial(ctx, *server, *serverName, *path, rootCAs)
+		client, err := relay.Dial(ctx, dialAddr, *serverName, *path, rootCAs)
 		if err != nil {
 			// Первый диал — это старт: его ошибка должна дойти до
 			// приложения как причина, по которой подключение не удалось.
