@@ -298,6 +298,11 @@ def no_console_flags():
 
 def clean_error(result):
     text = (result.stderr or result.stdout or "Ошибка запуска AmneziaWG").strip()
+    lowered = text.lower()
+    if any(marker in lowered for marker in
+           ("a password is required", "no askpass program", "no tty present")):
+        return ("Беспарольный запуск туннеля не настроен. Выполните ещё раз "
+                "./install-linux.sh, чтобы установить помощник kawoll-tunnel.")
     return text[-1500:]
 
 

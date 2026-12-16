@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 BINARY=""
 UNINSTALL=0
-PASSWORDLESS=0
+PASSWORDLESS=1
 SKIP_DEPENDENCIES=0
 
 usage() {
@@ -13,7 +13,7 @@ usage() {
 Установка kawollVPN в меню приложений Linux.
 
 Использование:
-  ./install-linux.sh [--prefix КАТАЛОГ] [--passwordless] [--uninstall] [ПУТЬ_К_KAWOLLVPN]
+  ./install-linux.sh [--prefix КАТАЛОГ] [--ask-password] [--uninstall] [ПУТЬ_К_KAWOLLVPN]
 
 Без аргументов берётся dist/KawollVPN рядом со скриптом.
 Установщик сам ставит недостающие системные пакеты через APT.
@@ -21,9 +21,12 @@ usage() {
 По умолчанию устанавливается в ~/.local; для системной установки:
   sudo PREFIX=/usr/local ./install-linux.sh
 
---passwordless ставит помощник /usr/local/libexec/kawoll-tunnel и правило
-sudo, чтобы подключение и отключение не спрашивали пароль. Помощник проверяет
-конфиг по шаблону, поэтому право на запуск не даёт полного доступа к root.
+По умолчанию ставится ограниченный помощник /usr/local/libexec/kawoll-tunnel
+и правило sudo, чтобы подключение и отключение не спрашивали пароль (пароль
+администратора запрашивается один раз при установке). Помощник проверяет конфиг
+по шаблону, поэтому право на запуск не даёт полного доступа к root.
+--ask-password отключает помощника: пароль будет запрашиваться при каждом
+подключении через pkexec.
 EOF
 }
 
@@ -39,7 +42,7 @@ install_sudo_helper() {
         return 1
     fi
     if ! command -v sudo >/dev/null 2>&1; then
-        echo "Для --passwordless нужен sudo" >&2
+        echo "Для беспарольного подключения нужен sudo" >&2
         return 1
     fi
     sudo install -Dm755 "$helper" "$HELPER_PATH"
@@ -81,6 +84,10 @@ while [[ $# -gt 0 ]]; do
             PASSWORDLESS=1
             shift
             ;;
+        --ask-password)
+            PASSWORDLESS=0
+            shift
+            ;;
         --skip-dependencies)
             SKIP_DEPENDENCIES=1
             shift
@@ -99,8 +106,8 @@ done
 BIN_PATH="$PREFIX/bin/KawollVPN"
 ICON_PATH="$PREFIX/share/icons/hicolor/scalable/apps/kawollvpn.svg"
 DESKTOP_PATH="$PREFIX/share/applications/kawollvpn.desktop"
-HELPER_PATH="/usr/local/libexec/kawoll-tunnel"
-SUDOERS_PATH="/etc/sudoers.d/kawoll-tunnel"
+HELPER_PATH="${KAWOLL_HELPER_PATH:-/usr/local/libexec/kawoll-tunnel}"
+SUDOERS_PATH="${KAWOLL_SUDOERS_PATH:-/etc/sudoers.d/kawoll-tunnel}"
 
 refresh_caches() {
     if command -v update-desktop-database >/dev/null 2>&1; then
@@ -173,7 +180,11 @@ fi
 refresh_caches
 
 if [[ $PASSWORDLESS -eq 1 ]]; then
-    install_sudo_helper
+    if ! install_sudo_helper; then
+        echo "Не удалось включить беспарольное подключение — при подключении будет запрашиваться пароль." >&2
+    fi
+else
+    echo "Беспарольное подключение отключено (--ask-password): при подключении будет запрашиваться пароль."
 fi
 
 echo "Установлено:"
