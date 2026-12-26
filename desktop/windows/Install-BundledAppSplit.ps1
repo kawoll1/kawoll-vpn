@@ -11,9 +11,10 @@ function Get-DriverDigest([string]$Path) {
     try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
     finally { $stream.Dispose(); $sha.Dispose() }
 }
-foreach ($conflict in 'mullvad-split-tunnel','AmneziaVPNSplitTunnel','mullvadsplittunnel') {
+# Another VPN can register the shared driver later, even if it is not loaded now.
+foreach ($conflict in 'AmneziaVPN-service','AmneziaVPNSplitTunnel','MullvadVPN','mullvad-split-tunnel','mullvadsplittunnel') {
     if (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$conflict") {
-        throw "Another VPN owns the split-tunnel driver: $conflict."
+        throw "App exclusions conflict with VPN service $conflict. Leave the optional component unchecked to use regular KawollVPN. No third-party services were changed."
     }
 }
 $serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$service"

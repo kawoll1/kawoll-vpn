@@ -12,8 +12,12 @@ $verify = (Get-Item -LiteralPath $SignTool).FullName
 $service = 'KawollVPNSplitTunnel'
 $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
 $target = Join-Path $env:SystemRoot 'System32\drivers\kawoll-split-tunnel.sys'
-$other = Get-Service -Name $service,'mullvad-split-tunnel','AmneziaVPNSplitTunnel' -ErrorAction SilentlyContinue
-if ($other -or (Test-Path -LiteralPath $target)) { throw 'Existing split driver or service: do not install over it.' }
+foreach ($name in $service,'AmneziaVPN-service','AmneziaVPNSplitTunnel','MullvadVPN','mullvad-split-tunnel','mullvadsplittunnel') {
+    if (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name") {
+        throw "Existing VPN service: $name. No third-party services were changed."
+    }
+}
+if (Test-Path -LiteralPath $target) { throw 'Existing split driver file: do not install over it.' }
 $base = 'https://raw.githubusercontent.com/mullvad/mullvadvpn-app-binaries/ff0e3746c89a04314377cffeb52faaa976413a69/x86_64-pc-windows-msvc/split-tunnel'
 $pins = @{
     'sys' = '4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb'

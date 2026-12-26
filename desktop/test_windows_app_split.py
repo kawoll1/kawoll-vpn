@@ -10,6 +10,36 @@ from desktop.kawollvpn import backend
 
 
 class AppSplitBackendTests(unittest.TestCase):
+    def test_amnezia_installed_after_setup_blocks_before_opening_shared_device(self):
+        services = r"SYSTEM\CurrentControlSet\Services"
+        for name in ("AmneziaVPN-service", "AmneziaVPNSplitTunnel", "MullvadVPN",
+                     "mullvad-split-tunnel", "mullvadsplittunnel"):
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                vpn = backend.VpnBackend(directory)
+                vpn.set_settings({"split_mode": "all", "excluded_apps": [r"C:\Tools\test.exe"]})
+                registry = Mock()
+
+                def open_key(root, path):
+                    if path in (f"{services}\\{name}", f"{services}\\KawollVPNSplitTunnel"):
+                        return Mock(__enter__=Mock(), __exit__=Mock(return_value=False))
+                    raise FileNotFoundError(path)
+
+                registry.OpenKey.side_effect = open_key
+                with (
+                    patch.dict("sys.modules", {"winreg": registry}),
+                    patch.dict("os.environ", {"SystemRoot": r"C:\Windows"}),
+                    patch.object(backend.windows_apps, "lab_enabled", return_value=True),
+                    patch.object(backend.windows_apps, "Driver") as driver,
+                    patch.object(backend, "bundled_binary") as relay,
+                    patch.object(vpn, "install_tunnel") as install,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, name):
+                        vpn.connect(None, "quic")
+                registry.QueryValueEx.assert_not_called()
+                driver.assert_not_called()
+                relay.assert_not_called()
+                install.assert_not_called()
+
     def test_failed_driver_activation_removes_tunnel_and_relay(self):
         with TemporaryDirectory() as directory:
             vpn = backend.VpnBackend(directory)

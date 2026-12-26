@@ -16,6 +16,10 @@ import sys
 import time
 
 SERVICE = "KawollVPNSplitTunnel"
+# Keep in sync with both Windows installer scripts. The app services can
+# register the driver later, even if its service does not yet exist.
+CONFLICTING_SERVICES = ('AmneziaVPN-service', 'AmneziaVPNSplitTunnel', 'MullvadVPN',
+                        'mullvad-split-tunnel', 'mullvadsplittunnel')
 DRIVER_SHA256 = "4056b22d08115c1a83bc2cafa17de0bb17db3705eac382de77fd7935eeff7edb"
 DEVICE = r"\\.\MULLVADSPLITTUNNEL"
 
@@ -193,8 +197,20 @@ class Driver:
 def verify_service():
     import winreg
 
+    services = r'SYSTEM\CurrentControlSet\Services'
+    for name in CONFLICTING_SERVICES:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf'{services}\{name}'):
+                pass
+        except FileNotFoundError:
+            continue
+        raise RuntimeError(
+            f"WFP: служба {name} конфликтует с исключениями по приложениям. "
+            "Очистите список исключений, чтобы подключиться в обычном режиме."
+        )
+
     expected = Path(os.environ['SystemRoot']) / 'System32' / 'drivers' / 'kawoll-split-tunnel.sys'
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf'SYSTEM\CurrentControlSet\Services\{SERVICE}') as key:
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf'{services}\{SERVICE}') as key:
         path, _ = winreg.QueryValueEx(key, 'ImagePath')
         kind, _ = winreg.QueryValueEx(key, 'Type')
     raw = os.path.expandvars(path).strip('"')
