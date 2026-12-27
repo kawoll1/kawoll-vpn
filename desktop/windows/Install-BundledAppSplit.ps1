@@ -14,7 +14,8 @@ function Get-DriverDigest([string]$Path) {
 # Another VPN can register the shared driver later, even if it is not loaded now.
 foreach ($conflict in 'AmneziaVPN-service','AmneziaVPNSplitTunnel','MullvadVPN','mullvad-split-tunnel','mullvadsplittunnel') {
     if (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$conflict") {
-        throw "App exclusions conflict with VPN service $conflict. Leave the optional component unchecked to use regular KawollVPN. No third-party services were changed."
+        [Console]::WriteLine("App exclusions skipped: conflicting VPN service $conflict.")
+        exit 23
     }
 }
 $serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$service"

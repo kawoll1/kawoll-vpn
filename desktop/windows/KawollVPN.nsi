@@ -80,6 +80,12 @@ Section /o "Исключения приложений (только для те�
   nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\Install-BundledAppSplit.ps1"'
   Pop $0
   Pop $1
+  ${If} $0 == 23
+    DetailPrint "$1"
+    WriteRegStr HKLM "Software\KawollVPN" "AppSplitSetupError" "$1"
+    MessageBox MB_ICONINFORMATION "Тестовые исключения приложений пропущены: установлена несовместимая VPN-служба. Обычный kawollVPN установлен. Сторонние службы не изменены." /SD IDOK
+    Goto AppSplitDone
+  ${EndIf}
   ${If} $0 == "error"
     StrCpy $0 1
   ${EndIf}
@@ -95,6 +101,7 @@ Section /o "Исключения приложений (только для те�
   WriteRegDWORD HKLM "Software\KawollVPN" "AppSplitLab" 1
   DeleteRegValue HKLM "Software\KawollVPN" "AppSplitSetupError"
   CreateShortcut "$SMPROGRAMS\kawollVPN (тест приложений).lnk" "$INSTDIR\KawollVPN.exe" "--app-split-lab"
+  AppSplitDone:
 SectionEnd
 
 Function .onInit

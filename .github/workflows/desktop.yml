@@ -218,7 +218,9 @@ jobs:
             if ($regular.ExitCode -ne 0) { throw 'Regular Setup must allow installed AmneziaVPN' }
             $blocked = Start-Process -FilePath $exe -ArgumentList '/S /AppSplitLab' -Wait -PassThru
             $reason = Get-ItemPropertyValue -LiteralPath 'HKLM:\Software\KawollVPN' -Name AppSplitSetupError -ErrorAction SilentlyContinue
-            if ($blocked.ExitCode -eq 0 -or $reason -notlike '*AmneziaVPN-service*') { throw "Expected conflict before driver installation: $reason" }
+            if ($blocked.ExitCode -ne 0 -or $reason -notlike '*AmneziaVPN-service*') { throw "Expected successful base install with optional component skipped: $reason" }
+            if (!(Test-Path "$env:ProgramFiles\KawollVPN\KawollVPN.exe" -PathType Leaf)) { throw 'Base application missing after skipping optional component' }
+            if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\kawollVPN (тест приложений).lnk") { throw 'Optional shortcut created despite conflict' }
             if (!(Test-Path -LiteralPath $foreign) -or (Test-Path -LiteralPath $driver) -or (Get-Service -Name KawollVPNSplitTunnel -ErrorAction SilentlyContinue)) { throw 'Setup modified a driver or foreign registration despite the conflict' }
           } finally {
             Remove-Item -LiteralPath $foreign -ErrorAction Stop
