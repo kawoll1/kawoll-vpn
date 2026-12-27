@@ -63,6 +63,18 @@ final class ProfileStore {
         return getEncrypted("server_host");
     }
 
+    String getBackupHost() {
+        return preferences.getString("backup_host", "");
+    }
+
+    int getServerMode() {
+        return preferences.getInt("server_mode", ServerFailover.AUTO);
+    }
+
+    void saveFailover(String backup, int mode) {
+        preferences.edit().putString("backup_host", backup).putInt("server_mode", mode).apply();
+    }
+
     String getQuicPort() {
         return getEncrypted("quic_port");
     }

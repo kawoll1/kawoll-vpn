@@ -31,6 +31,8 @@ public final class SettingsActivity extends Activity {
     private ProfileStore store;
     private TextView status;
     private EditText serverHost;
+    private EditText backupHost;
+    private Spinner serverMode;
     private EditText quicPort;
     private EditText tlsPort;
     private EditText transportPath;
@@ -119,6 +121,13 @@ public final class SettingsActivity extends Activity {
         content.addView(copy);
 
         serverHost = addInput(content, "Домен VPN-сервера");
+        backupHost = addInput(content, "IPv4 запасного сервера (необязательно)");
+        backupHost.setText(store.getBackupHost());
+        serverMode = new Spinner(this);
+        serverMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Авто", "Только основной", "Только запасной"}));
+        serverMode.setSelection(store.getServerMode());
+        content.addView(serverMode);
         quicPort = addInput(content, "Порт QUIC");
         tlsPort = addInput(content, "Порт TLS");
         transportPath = addInput(content, "Секретный HTTP-путь");
@@ -249,6 +258,8 @@ public final class SettingsActivity extends Activity {
             String importedServerKey = profile.getString("serverKey");
             String importedHeaderKey = profile.getString("headerKey");
             serverHost.setText(importedHost);
+            backupHost.setText("");
+            serverMode.setSelection(ServerFailover.AUTO);
             quicPort.setText(importedQuicPort);
             tlsPort.setText(importedTlsPort);
             transportPath.setText(importedPath);
@@ -353,6 +364,8 @@ public final class SettingsActivity extends Activity {
         int siteMode = destinationMode.getSelectedItemPosition();
         String rules = destinationRules.getText().toString();
         try {
+            ServerFailover.attempts(hostText, backupHost.getText().toString().trim(),
+                    serverMode.getSelectedItemPosition());
             SplitPolicy.applications(appMode, store.getSelectedApps(), getPackageName());
             DestinationRules.parse(siteMode, rules).validate();
         } catch (IllegalArgumentException error) {
@@ -360,6 +373,7 @@ public final class SettingsActivity extends Activity {
             return false;
         }
         store.saveConfiguration(hostText, quicText, tlsText, pathText, addressText, serverText, headerText);
+        store.saveFailover(backupHost.getText().toString().trim(), serverMode.getSelectedItemPosition());
         store.saveSplitSettings(appMode, siteMode, rules);
         Toast.makeText(this, "Сохранено. Для применения правил переподключите VPN", Toast.LENGTH_SHORT).show();
         return true;

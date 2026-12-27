@@ -80,8 +80,10 @@ public final class VpnController extends Service {
             return;
         }
         final Config config;
+        final java.util.List<ServerFailover.Attempt> attempts;
         try {
             config = buildConfig();
+            attempts = ServerFailover.attempts(store.getServerHost(), store.getBackupHost(), store.getServerMode());
         } catch (Exception error) {
             wanted = false;
             publish("Настройки VPN: " + error.getMessage());
@@ -89,21 +91,27 @@ public final class VpnController extends Service {
             return;
         }
         String error = "Нет соединения";
-        for (TransportRelay.Kind kind : TransportRelay.Kind.values()) {
+        for (ServerFailover.Attempt attempt : attempts) {
+            TransportRelay.Kind kind = TransportRelay.Kind.valueOf(attempt.protocol().name());
             if (!wanted) {
                 return;
             }
-            publish("Подключение " + kind.name());
+            String target = attempt.backup() ? "запасной" : "основной";
+            publish("Подключение: " + target + " · " + kind.name());
             try {
                 String port = kind == TransportRelay.Kind.QUIC ? store.getQuicPort() : store.getTlsPort();
-                relay.start(this, kind, store.getServerHost(), port, store.getTransportPath());
+                boolean tunnelUp = backend.getState(tunnel) == Tunnel.State.UP;
+                long previous = tunnelUp ? latestHandshake() : 0;
+                // The backend may report handshake time with one-second precision.
+                long started = (System.currentTimeMillis() / 1000) * 1000;
+                relay.start(this, kind, attempt.host(), attempt.tlsName(), port, store.getTransportPath());
                 if (backend.getState(tunnel) != Tunnel.State.UP) {
                     backend.setState(tunnel, Tunnel.State.UP, config);
                 }
-                if (awaitHandshake()) {
+                if (awaitHandshake(previous, started)) {
                     activeTransport = kind;
-                    publish("Подключено через " + kind.name());
-                    monitorSpeed(kind);
+                    publish("Подключено: " + target + " · " + kind.name());
+                    monitorSpeed(kind, target);
                     return;
                 }
                 error = "Сервер не отвечает";
@@ -124,25 +132,24 @@ public final class VpnController extends Service {
         stopForeground(true);
     }
 
-    private boolean awaitHandshake() throws Exception {
-        long started = System.currentTimeMillis() - 2000;
+    private long latestHandshake() throws Exception {
+        Statistics stats = backend.getStatistics(tunnel);
+        return stats.peers().stream().map(stats::peer).filter(java.util.Objects::nonNull)
+                .mapToLong(Statistics.PeerStats::latestHandshakeEpochMillis).max().orElse(0);
+    }
+
+    private boolean awaitHandshake(long previous, long started) throws Exception {
         for (int attempt = 0; attempt < 20 && wanted; attempt++) {
             Thread.sleep(500);
             if (!relay.isRunning()) {
                 return false;
             }
-            Statistics statistics = backend.getStatistics(tunnel);
-            for (org.amnezia.awg.crypto.Key peer : statistics.peers()) {
-                Statistics.PeerStats peerStats = statistics.peer(peer);
-                if (peerStats != null && peerStats.latestHandshakeEpochMillis() >= started) {
-                    return true;
-                }
-            }
+            if (ServerFailover.freshHandshake(latestHandshake(), previous, started)) return true;
         }
         return false;
     }
 
-    private void monitorSpeed(TransportRelay.Kind kind) {
+    private void monitorSpeed(TransportRelay.Kind kind, String target) {
         Thread monitor = new Thread(() -> {
             long previousRx = 0;
             long previousTx = 0;
@@ -175,7 +182,7 @@ public final class VpnController extends Service {
                         executor.execute(VpnController.this::connect);
                         return;
                     }
-                    String status = kind + "  ↓ " + formatSpeed(rxSpeed)
+                    String status = target + " · " + kind + "  ↓ " + formatSpeed(rxSpeed)
                             + "  ↑ " + formatSpeed(txSpeed);
                     publish(status);
                     previousRx = rx;
