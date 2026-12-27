@@ -134,8 +134,12 @@ public final class VpnController extends Service {
 
     private long latestHandshake() throws Exception {
         Statistics stats = backend.getStatistics(tunnel);
-        return stats.peers().stream().map(stats::peer).filter(java.util.Objects::nonNull)
-                .mapToLong(Statistics.PeerStats::latestHandshakeEpochMillis).max().orElse(0);
+        long latest = 0;
+        for (org.amnezia.awg.crypto.Key peer : stats.peers()) {
+            Statistics.PeerStats sample = stats.peer(peer);
+            if (sample != null) latest = Math.max(latest, sample.latestHandshakeEpochMillis());
+        }
+        return latest;
     }
 
     private boolean awaitHandshake(long previous, long started) throws Exception {
