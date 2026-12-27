@@ -28,6 +28,7 @@ public final class MainActivity extends Activity {
     private Button toggle;
     private GradientDrawable toggleBackground;
     private boolean connected;
+    private AppUpdates updates;
 
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override
@@ -56,6 +57,13 @@ public final class MainActivity extends Activity {
         title.setTextSize(24);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
         content.addView(title);
+
+        updates = new AppUpdates(this);
+        Button updateButton = new Button(this);
+        updateButton.setAllCaps(false);
+        updateButton.setText("Проверить обновления");
+        updateButton.setOnClickListener(view -> updates.check(true));
+        content.addView(updateButton);
 
         LinearLayout center = new LinearLayout(this);
         center.setGravity(Gravity.CENTER);
@@ -122,6 +130,7 @@ public final class MainActivity extends Activity {
         serverPanel.addView(serverDescription);
 
         setContentView(content);
+        updates.check(false);
     }
 
     private int dp(int value) {
@@ -166,6 +175,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AppUpdates.INSTALL_PERMISSION_REQUEST) updates.permissionResult();
         if (requestCode == 1 && resultCode == RESULT_OK) {
             startVpn();
         }
